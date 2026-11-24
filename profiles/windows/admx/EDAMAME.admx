@@ -90,6 +90,11 @@
               <string>ollama</string>
             </value>
           </item>
+          <item displayName="$(string.LLMProvider_mistral)">
+            <value>
+              <string>mistral</string>
+            </value>
+          </item>
           <item displayName="$(string.LLMProvider_none)">
             <value>
               <string>none</string>

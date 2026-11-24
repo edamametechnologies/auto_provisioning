@@ -14,9 +14,9 @@
       <string id="HubEmail">EDAMAME Hub account</string>
       <string id="HubEmail_Help">Hub account as user@domain. Use HubEmailSource=upn instead when every device should enroll with the signed-in user's UPN.</string>
       <string id="LLMModel">LLM model</string>
-      <string id="LLMModel_Help">Model for Claude, OpenAI or Ollama. Ignored for the EDAMAME Portal, which chooses its model.</string>
+      <string id="LLMModel_Help">Model for Claude, OpenAI, Ollama or Mistral (an id the key can call, e.g. mistral-medium-latest). Ignored for the EDAMAME Portal, which chooses its model.</string>
       <string id="LLMBaseURL">LLM base URL</string>
-      <string id="LLMBaseURL_Help">Ollama URL, or an API base URL for Claude / OpenAI.</string>
+      <string id="LLMBaseURL_Help">Ollama URL, or an API base URL for Claude / OpenAI. Ignored for Mistral, whose key goes to Mistral's API only.</string>
       <string id="LockHubEnrollment">Lock Hub enrollment</string>
       <string id="LockHubEnrollment_Help">The user cannot change or disconnect the Hub account. Without the lock, the account is a default: applied when the policy value is new or changes, and the user may change it.</string>
       <string id="LockLLM">Lock LLM configuration</string>
@@ -37,6 +37,7 @@
       <string id="LLMProvider_claude">Anthropic Claude</string>
       <string id="LLMProvider_openai">OpenAI</string>
       <string id="LLMProvider_ollama">Ollama</string>
+      <string id="LLMProvider_mistral">Mistral AI (EDAMAME Security 2.3.4 or later)</string>
       <string id="LLMProvider_none">None</string>
       <string id="AssistantLevel">Assistant level</string>
       <string id="AssistantLevel_Help">review: the Assistant proposes, the user confirms. auto: the Assistant applies low-risk remediations.</string>

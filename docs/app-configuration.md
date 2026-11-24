@@ -40,9 +40,9 @@ Templates: [profiles/macos/edamame-managed-settings.mobileconfig](../profiles/ma
 | `HubEmail` | string | Hub account `user@domain`; accepts MDM variables (Jamf / Kandji `$EMAIL`, Intune `{{mail}}` in macOS custom profiles). A value still holding `$`, `{{` or `%` is rejected |
 | `HubEmailSource` | `policy` / `upn` | Windows: `upn` enrolls with the signed-in user's user principal name (Entra ID / AD) |
 | `LockHubEnrollment` | bool | The user cannot change or disconnect the Hub account |
-| `LLMProvider` | `portal` / `claude` / `openai` / `ollama` / `none` | The model the Assistant and detection adjudication use |
-| `LLMModel` | string | Claude / OpenAI / Ollama model. Ignored for `portal` |
-| `LLMBaseURL` | string | `https://` or `http://` (Ollama, compatible APIs) |
+| `LLMProvider` | `portal` / `claude` / `openai` / `ollama` / `mistral` / `none` | The model the Assistant and detection adjudication use. `mistral` needs EDAMAME Security 2.3.4 or later; an earlier version reports the value as an error and leaves the AI configuration as it is |
+| `LLMModel` | string | Claude / OpenAI / Ollama / Mistral model (Mistral: an id the key can call; without one, `mistral-medium-latest`). Ignored for `portal`. A new provider or model resets the reasoning level to the model's default |
+| `LLMBaseURL` | string | `https://` or `http://` (Ollama, compatible APIs). Ignored for `mistral`: its key goes to Mistral's API only |
 | `LockLLM` | bool | The user cannot change the values the policy sets (provider, model, base URL, and the key when the secrets file carries one). Notification settings stay the user's |
 | `ProtectionEnabled` | bool | Turns the protection switch on (or off): the Assistant, attack pattern detection and intent divergence detection |
 | `AssistantLevel` | `review` / `auto` | The Assistant's level |
