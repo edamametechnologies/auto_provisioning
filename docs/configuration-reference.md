@@ -96,10 +96,13 @@ also configures the desktop app on Linux.
 | `scripts/windows/Install-EdamamePosture.ps1` | `%ProgramFiles%\EDAMAME\Posture\edamame_posture.exe` | `%ProgramData%\EDAMAME\Provisioning\posture.json`, and from 2.0.2 its Linux-format rendering `edamame_posture.conf` read by the service (directory ACL: SYSTEM + Administrators) | EDAMAME >= 2.0.2: Windows service `edamame_posture` (`install-service --conf` that file; the script removes its own scheduled task). Older: scheduled task `\EDAMAME\EDAMAME Posture` (SYSTEM, at startup, no time limit) → `Start-EdamamePosture.ps1` loop → `foreground-start` | `%ProgramData%\EDAMAME\Provisioning\Logs\`; service start errors: `%ProgramData%\EDAMAME\Posture\edamame_posture_service.log`; daemon: log files beside the exe |
 | `scripts/macos/install-edamame-app.sh` | PKG (app + helper) | none | helper LaunchDaemon from the PKG | `/Library/Logs/EDAMAME/provisioning.log` |
 | `scripts/windows/Install-EdamameApp.ps1` | Burn bundle (helper MSI + MSIX) | none | `edamame_helper` service from the MSI | `%ProgramData%\EDAMAME\Provisioning\Logs\` |
+| `scripts/ninjaone/edamame-ninjaone.sh`, `scripts/ninjaone/Invoke-EdamameNinjaOne.ps1` | runs one of the scripts above | Posture: as the script it runs. App on macOS / Windows: the managed `secrets.json` ([app-configuration.md](app-configuration.md#secrets-file)) from the Secure custom fields; an empty field keeps the secret in the file ([every field](mdm/ninjaone.md#1-custom-fields)) | as the script it runs | script output in NinjaOne |
 
 Merge rules (all posture scripts): parameters not supplied keep their current
 value. Setting `EDAMAME_LLM_PROVIDER` makes the script own the credential:
-switching provider drops the previous provider's key, model and URL;
+switching provider drops the previous provider's key, model and URL, so the
+new provider's key (the URL for `ollama`) goes in the same run: without it the
+scripts stop with exit code 2 and the configuration stays as it was;
 `none` clears all of them and sets the mode to `disabled`. Setting a provider
 without `EDAMAME_AGENTIC_MODE` sets the mode to `analyze`.
 

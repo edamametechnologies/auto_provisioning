@@ -7,10 +7,11 @@
 # Installer signature (Team ID WSL782B48J), and installs it with
 # `installer -pkg ... -target /`.
 #
-# The current app has no managed configuration: Hub enrollment, the LLM
-# provider and the protection switch are set by the user in the app (see
-# docs/app-configuration.md). Deploy profiles/macos/edamame-pppc-login-items.mobileconfig
-# first so the helper gets Full Disk Access without a user prompt.
+# This script installs the app only. Hub enrollment, the LLM provider,
+# protection and locks can be set by a configuration profile and a secrets file
+# (EDAMAME >= 2.0.2, docs/app-configuration.md). Deploy
+# profiles/macos/edamame-pppc-login-items.mobileconfig first so the helper gets
+# Full Disk Access without a user prompt.
 #
 # Idempotent: nothing is downloaded when the app and the helper are already at
 # the requested version.

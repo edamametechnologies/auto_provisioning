@@ -10,6 +10,7 @@
     <definitions>
       <definition name="SUPPORTED_EDAMAME_2_0_2" displayName="$(string.SUPPORTED_EDAMAME_2_0_2)" />
       <definition name="SUPPORTED_EDAMAME_2_0_5" displayName="$(string.SUPPORTED_EDAMAME_2_0_5)" />
+      <definition name="SUPPORTED_EDAMAME_2_3_6" displayName="$(string.SUPPORTED_EDAMAME_2_3_6)" />
     </definitions>
   </supportedOn>
   <categories>
@@ -230,6 +231,24 @@
       <disabledValue>
         <decimal value="0" />
       </disabledValue>
+    </policy>
+    <policy name="UpdateChannel" class="Machine" displayName="$(string.UpdateChannel)" explainText="$(string.UpdateChannel_Help)" presentation="$(presentation.UpdateChannel)" key="SOFTWARE\Policies\EDAMAME\EDAMAME Security">
+      <parentCategory ref="EDAMAMESecurity" />
+      <supportedOn ref="SUPPORTED_EDAMAME_2_3_6" />
+      <elements>
+        <enum id="UpdateChannel" valueName="UpdateChannel">
+          <item displayName="$(string.UpdateChannel_stable)">
+            <value>
+              <string>stable</string>
+            </value>
+          </item>
+          <item displayName="$(string.UpdateChannel_beta)">
+            <value>
+              <string>beta</string>
+            </value>
+          </item>
+        </enum>
+      </elements>
     </policy>
   </policies>
 </policyDefinitions>

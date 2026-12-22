@@ -18,7 +18,7 @@ Create an **Application** with a **Script Installer** deployment type:
   $s = Join-Path $env:ProgramData 'EDAMAME\Provisioning\installed.json'
   if ((Test-Path $s) -and ((Get-Content -Raw $s | ConvertFrom-Json).version -eq '2.0.1')) { 'installed' }
   ```
-- Return codes: 0 success; 2-8 failure (see the script header).
+- Return codes: 0 success; 2-8 and 10 failure (see the script header).
 
 Do not put the PIN or the key on the program command line: it is stored in
 the site database, shown in the console and logged in `AppEnforce.log` on

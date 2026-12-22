@@ -34,7 +34,7 @@
 #
 # Exit codes: 0 ok, 1 unexpected error, 2 invalid parameters, 3 unsupported
 # platform, 4 download failed, 5 integrity check failed, 6 package install
-# failed, 7 configuration failed, 8 service did not start.
+# or removal failed, 7 configuration failed, 8 service did not start.
 
 set -eu
 umask 077
@@ -52,6 +52,10 @@ APK_REPO="$REPO_BASE/alpine/v3.15/main"
 APK_KEY=/etc/apk/keys/edamame.rsa.pub
 # SHA-256 of the APK signing key (identical for x86_64 and aarch64).
 APK_KEY_SHA256=32bb30b9b83d56a84d65155c7e04095da4a554ec451627dcdd789ac4ede89d7c
+
+# How long, in seconds, a step waits for a program that uses the package
+# manager.
+LOCK_WAIT=300
 
 LOG_FILE="${EDAMAME_LOG_FILE:-/var/log/edamame-provisioning.log}"
 TMP_DIR=""
@@ -357,6 +361,24 @@ sha256_of() {
     fi
 }
 
+# pkg <command...>: runs the package manager; what it says goes to the log.
+# Only one program at a time can use it (automatic updates do too): while
+# another one does, the command is tried again. DPkg::Lock::Timeout is not
+# enough, apt does not wait for the locks of its lists and downloads with it.
+pkg() {
+    _until=$(($(date +%s) + LOCK_WAIT))
+    while :; do
+        _rc=0
+        LC_ALL=C "$@" >"$TMP_DIR/pkg.out" 2>&1 || _rc=$?
+        cat "$TMP_DIR/pkg.out" >>"$LOG_FILE"
+        [ "$_rc" -ne 0 ] || return 0
+        grep -Eq 'Could not get lock|Unable to lock database' "$TMP_DIR/pkg.out" || return "$_rc"
+        [ "$(date +%s)" -lt "$_until" ] || return "$_rc"
+        log "Another program uses the package manager; trying again"
+        sleep 5
+    done
+}
+
 # ---------------------------------------------------------------------------
 # APT
 # ---------------------------------------------------------------------------
@@ -368,9 +390,9 @@ apt_setup_repo() {
     [ -f /etc/ssl/certs/ca-certificates.crt ] || _need="$_need ca-certificates"
     if [ -n "$_need" ]; then
         log "Installing prerequisites:$_need"
-        apt-get update -qq >>"$LOG_FILE" 2>&1 || die 4 "apt-get update failed (see $LOG_FILE)"
+        pkg apt-get update -qq || die 4 "apt-get update failed (see $LOG_FILE)"
         # shellcheck disable=SC2086
-        apt-get install -y -qq $_need >>"$LOG_FILE" 2>&1 || die 6 "could not install prerequisites:$_need"
+        pkg apt-get install -y -qq $_need || die 6 "could not install prerequisites:$_need"
     fi
 
     fetch "$REPO_BASE/public.key" "$TMP_DIR/public.key" || die 4 "could not download the repository key"
@@ -385,18 +407,22 @@ apt_setup_repo() {
     printf 'deb [arch=%s signed-by=%s] %s stable main\n' "$_arch" "$APT_KEYRING" "$REPO_BASE" >"$TMP_DIR/edamame.list"
     install_file "$TMP_DIR/edamame.list" "$APT_LIST" 0644
     log "Refreshing APT package lists"
-    apt-get update -qq >>"$LOG_FILE" 2>&1 || die 4 "apt-get update failed (see $LOG_FILE)"
+    pkg apt-get update -qq || die 4 "apt-get update failed (see $LOG_FILE)"
 }
 
-# apt_resolve <package>: prints the package=version spec for P_VERSION.
+# apt_resolve <package>: prints the package=version spec for P_VERSION. The
+# repository holds the current release only: a version that is installed stays
+# good when the repository has a newer one.
 apt_resolve() {
     if [ "$P_VERSION" = latest ]; then
         printf '%s' "$1"
         return 0
     fi
-    _full="$(apt-cache madison "$1" 2>/dev/null | awk -F'|' '{gsub(/ /,"",$2); print $2}' |
-        grep -E "^${P_VERSION}(-|$)" | head -n 1)"
-    [ -n "$_full" ] || die 4 "version $P_VERSION of $1 is not in the EDAMAME repository"
+    _full="$({
+        dpkg-query -W -f='${Status}|${Version}\n' "$1" 2>/dev/null | sed -n 's/^.* ok installed|//p'
+        apt-cache madison "$1" 2>/dev/null | awk -F'|' '{gsub(/ /,"",$2); print $2}'
+    } | grep -E "^${P_VERSION}(-|$)" | head -n 1)"
+    [ -n "$_full" ] || die 4 "version $P_VERSION of $1 is not in the EDAMAME repository, which holds the current release only"
     printf '%s=%s' "$1" "$_full"
 }
 
@@ -409,8 +435,8 @@ apt_install() {
     log "Installing:$_pkgs"
     # --force-confold keeps /etc/edamame_posture.conf, which this script owns.
     # shellcheck disable=SC2086
-    apt-get install -y -qq --allow-downgrades \
-        -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold $_pkgs >>"$LOG_FILE" 2>&1 ||
+    pkg apt-get install -y -qq --allow-downgrades \
+        -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold $_pkgs ||
         die 6 "apt-get install failed (see $LOG_FILE)"
     _after="$(dpkg-query -W -f='${Version}' edamame-posture 2>/dev/null || true)"
     [ "$_before" = "$_after" ] || PKG_CHANGED=true
@@ -427,12 +453,12 @@ apk_setup_and_install() {
     CHANGED=false
     install_file "$TMP_DIR/edamame.rsa.pub" "$APK_KEY" 0644
     grep -qxF "$APK_REPO" /etc/apk/repositories 2>/dev/null || echo "$APK_REPO" >>/etc/apk/repositories
-    apk update >>"$LOG_FILE" 2>&1 || die 4 "apk update failed"
+    pkg apk update || die 4 "apk update failed (see $LOG_FILE)"
     _spec=edamame-posture
     if [ "$P_VERSION" != latest ]; then _spec="edamame-posture=${P_VERSION}-r1"; fi
-    _before="$(apk info -v edamame-posture 2>/dev/null | head -n 1 || true)"
-    apk add --upgrade "$_spec" >>"$LOG_FILE" 2>&1 || die 6 "apk add $_spec failed (see $LOG_FILE)"
-    _after="$(apk info -v edamame-posture 2>/dev/null | head -n 1 || true)"
+    _before="$(apk info -e -v edamame-posture 2>/dev/null || true)"
+    pkg apk add --upgrade "$_spec" || die 6 "apk add $_spec failed (see $LOG_FILE)"
+    _after="$(apk info -e -v edamame-posture 2>/dev/null || true)"
     [ "$_before" = "$_after" ] || PKG_CHANGED=true
     log "installed: ${_after:-unknown}"
 }
@@ -516,6 +542,7 @@ restart_service() {
 
 uninstall() {
     log "Uninstalling EDAMAME Posture"
+    _failed=false
     if command -v systemctl >/dev/null 2>&1; then
         systemctl disable --now edamame_posture.service >>"$LOG_FILE" 2>&1 || true
     elif command -v rc-service >/dev/null 2>&1; then
@@ -523,10 +550,18 @@ uninstall() {
         rc-update del edamame_posture default >>"$LOG_FILE" 2>&1 || true
     fi
     if command -v apt-get >/dev/null 2>&1; then
-        DEBIAN_FRONTEND=noninteractive apt-get purge -y -qq edamame-security edamame-posture >>"$LOG_FILE" 2>&1 || true
+        export DEBIAN_FRONTEND=noninteractive
+        # Only what is there: apt-get removes nothing when it does not know
+        # one of the names, and edamame-security exists for amd64 only.
+        _there=""
+        for _p in edamame-security edamame-posture; do
+            case "$(dpkg-query -W -f='${Status}' "$_p" 2>/dev/null)" in "" | *" not-installed") ;; *) _there="$_there $_p" ;; esac
+        done
+        # shellcheck disable=SC2086
+        if [ -n "$_there" ]; then pkg apt-get purge -y -qq $_there || _failed=true; fi
         rm -f "$APT_LIST" "$APT_KEYRING"
     elif command -v apk >/dev/null 2>&1; then
-        apk del edamame-posture >>"$LOG_FILE" 2>&1 || true
+        if apk info -e edamame-posture >/dev/null 2>&1; then pkg apk del edamame-posture || _failed=true; fi
         sed -i "\\#^$APK_REPO\$#d" /etc/apk/repositories 2>/dev/null || true
         rm -f "$APK_KEY"
     fi
@@ -536,6 +571,7 @@ uninstall() {
         sed -i '/# BEGIN edamame auto_provisioning/,/# END edamame auto_provisioning/d' "$OPENRC_CONFD"
     fi
     if command -v systemctl >/dev/null 2>&1; then systemctl daemon-reload || true; fi
+    [ "$_failed" = false ] || die 6 "the package could not be removed (see $LOG_FILE); the service is stopped and its configuration deleted. Run the script again"
     log "Uninstall complete"
 }
 
@@ -555,6 +591,7 @@ fi
 touch "$LOG_FILE" 2>/dev/null && chmod 0640 "$LOG_FILE" 2>/dev/null || LOG_FILE=/dev/null
 
 validate
+TMP_DIR="$(mktemp -d)"
 
 if [ "$ACTION" = uninstall ]; then
     uninstall
@@ -562,7 +599,6 @@ if [ "$ACTION" = uninstall ]; then
 fi
 
 log "Provisioning EDAMAME Posture (version: $P_VERSION, provider: ${P_PROVIDER:-unchanged}, hub: $([ -n "$P_USER" ] && echo "$P_USER@$P_DOMAIN" || echo unchanged), pin: $([ -n "$P_PIN" ] && echo set || echo unchanged), llm key: $([ -n "$P_KEY" ] && echo set || echo unchanged))"
-TMP_DIR="$(mktemp -d)"
 PKG_CHANGED=false
 
 if command -v apt-get >/dev/null 2>&1 && command -v dpkg >/dev/null 2>&1; then

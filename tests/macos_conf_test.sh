@@ -70,6 +70,19 @@ else
     fail "switch exited $?"
 fi
 
+# A provider other than the one in the configuration needs its own key or URL.
+cp "$C" "$WORK/before"
+for case in claude openai ollama; do
+    run_render "$C" "EDAMAME_LLM_PROVIDER=$case"
+    if [ $? -eq 2 ] && cmp -s "$C" "$WORK/before"; then pass "new provider $case without its key or URL -> exit 2, file as it was"; else fail "new provider $case without its key or URL"; fi
+done
+if run_render "$C" EDAMAME_LLM_PROVIDER=portal && cmp -s "$C" "$WORK/before"; then pass "the same provider keeps its key"; else fail "the same provider: $(cat "$WORK/stderr")"; fi
+O="$WORK/ollama.conf"
+if run_render "$O" EDAMAME_LLM_PROVIDER=ollama EDAMAME_LLM_BASE_URL=http://10.0.0.5:11434 && cp "$O" "$WORK/before" &&
+    run_render "$O" EDAMAME_LLM_PROVIDER=ollama && cmp -s "$O" "$WORK/before"; then pass "ollama keeps its URL"; else fail "ollama: $(cat "$WORK/stderr")"; fi
+run_render "$O" EDAMAME_LLM_PROVIDER=openai EDAMAME_LLM_BASE_URL=https://llm.example.com/v1
+if [ $? -eq 2 ] && cmp -s "$O" "$WORK/before"; then pass "from ollama to openai without a key -> exit 2"; else fail "from ollama to openai without a key"; fi
+
 rm -f "$WORK/e.conf"
 run_render "$WORK/e.conf" EDAMAME_AGENTIC_MODE=auto
 if [ $? -eq 2 ]; then pass "mode without provider -> exit 2"; else fail "mode without provider accepted"; fi
@@ -138,6 +151,78 @@ esac
 case "$out" in *"KEY: set"*) pass "launcher exports key" ;; *) fail "launcher did not export key" ;; esac
 case "$out" in *edm_live_z*) fail "launcher printed the key" ;; *) pass "launcher does not print the key" ;; esac
 case "$out" in *"CWD: $WORK/state"* | *"CWD: /private$WORK/state"*) pass "launcher working directory" ;; *) fail "launcher cwd: $out" ;; esac
+
+# The service is replaced while the earlier one runs. The stubs stand for
+# launchd, which needs some calls until it has let go of a stopped job and
+# refuses to start the same label until then, and for a program whose
+# install-service stops and starts the job at once.
+mkdir -p "$WORK/d"
+cat >"$WORK/bin/launchctl" <<EOF
+#!/bin/bash
+D="$WORK/d"
+echo "\$1" >>"\$D/calls"
+left="\$(cat "\$D/ending" 2>/dev/null)"
+case "\$1" in
+    print)
+        if [ -e "\$D/loaded" ]; then echo "state = running"; exit 0; fi
+        [ "\${left:-0}" -gt 0 ] || exit 113
+        echo \$((left - 1)) >"\$D/ending"
+        ;;
+    bootout) [ -e "\$D/loaded" ] || exit 3; rm "\$D/loaded"; cat "\$D/slow" >"\$D/ending" ;;
+    bootstrap)
+        if [ "\${left:-0}" -gt 0 ]; then echo \$((left - 1)) >"\$D/ending"; exit 5; fi
+        [ ! -e "\$D/loaded" ] || exit 5
+        [ -e "\$3" ] || exit 5
+        echo "start \$(cat "\$3")" >>"\$D/calls"
+        : >"\$D/loaded"
+        ;;
+esac
+EOF
+cat >"$WORK/bin/service" <<EOF
+#!/bin/bash
+D="$WORK/d"
+fail="\$(cat "\$D/fail")"
+if [ "\$fail" -gt 0 ]; then echo \$((fail - 1)) >"\$D/fail"; exit 1; fi
+"$WORK/bin/launchctl" bootout system/x
+echo new >"\$D/plist"
+"$WORK/bin/launchctl" bootstrap system "\$D/plist"
+EOF
+chmod +x "$WORK/bin/launchctl" "$WORK/bin/service"
+service() { # service <running: yes|no> <calls until a stopped job is gone> <failures of install-service>
+    rm -f "$WORK"/d/*
+    if [ "$1" = yes ]; then : >"$WORK/d/loaded"; echo old >"$WORK/d/plist"; fi
+    echo "$2" >"$WORK/d/slow"
+    echo "$3" >"$WORK/d/fail"
+    (
+        export EDAMAME_PROVISIONING_LIB=1 EDAMAME_LOG_FILE=/dev/null
+        # shellcheck disable=SC1090
+        source "$SCRIPT"
+        # shellcheck disable=SC2034  # read by start_native_service
+        LAUNCHCTL="$WORK/bin/launchctl" BINARY="$WORK/bin/service" NATIVE_PLIST="$WORK/d/plist"
+        # shellcheck disable=SC2329  # called by the functions of the script
+        sleep() { command sleep 0.02; }
+        start_native_service
+    ) >/dev/null 2>&1
+    CODE=$?
+    STARTS="$(grep '^start' "$WORK/d/calls" | tr '\n' ' ')"
+    STATE="$(if [ -e "$WORK/d/loaded" ]; then echo up; else echo down; fi)"
+}
+service_is() { # service_is <label> <code> <what was started>
+    if [ "$CODE" -eq "$2" ] && [ "$STARTS" = "$3" ] && [ "$STATE" = up ]; then pass "$1"; else fail "$1: code $CODE, started: $STARTS, service $STATE"; fi
+}
+service no 0 0
+service_is "service: first start" 0 "start new "
+service yes 0 0
+service_is "service: replaced" 0 "start new "
+service yes 8 0
+service_is "service: replaced when the earlier one takes its time to end" 0 "start new "
+if [ "$(grep -c '^bootstrap' "$WORK/d/calls")" -eq 1 ]; then pass "service: started once, after the earlier one has ended"; else fail "service: $(tr '\n' ' ' <"$WORK/d/calls")"; fi
+service yes 31 0
+service_is "service: tried again when it takes longer than the wait" 0 "start new "
+service yes 2 2
+service_is "service: install-service works at the third try" 0 "start new "
+service yes 2 99
+service_is "service: install-service never works: code 8, the earlier service runs again" 8 "start old "
 
 echo
 if [ $FAILS -eq 0 ]; then echo "ALL PASSED"; else echo "$FAILS FAILURE(S)"; fi

@@ -67,7 +67,9 @@ PLIST="/Library/LaunchDaemons/${LABEL}.plist"
 DAEMON_LOG="/Library/Logs/EDAMAME/edamame_posture_daemon.log"
 # The product's service (EDAMAME >= 2.0.2, `edamame_posture install-service`).
 NATIVE_LABEL="com.edamametechnologies.edamame-posture"
+NATIVE_PLIST="/Library/LaunchDaemons/${NATIVE_LABEL}.plist"
 NATIVE_LOG="/var/log/edamame_posture_service.log"
+LAUNCHCTL=/bin/launchctl
 SUMS_SIGNER_RE='^https://github\.com/edamametechnologies/edamame_posture_cli/\.github/workflows/release_checksums\.yml@refs/heads/main$'
 LOG_FILE="${EDAMAME_LOG_FILE:-/Library/Logs/EDAMAME/provisioning.log}"
 TMP_DIR=""
@@ -217,14 +219,18 @@ validate() {
     for v in "$P_USER" "$P_DOMAIN" "$P_PIN" "$P_DEVICE_ID" "$P_KEY" "$P_MODEL" "$P_BASE_URL"; do
         [[ "$v" != *$'\n'* ]] || die 2 "parameter values must be single-line"
     done
+    # The key and the URL in the configuration belong to the provider it names:
+    # another provider needs its own (render_conf drops the earlier ones).
+    local same_provider=""
+    if [ "$P_PROVIDER" = "$(conf_get agentic_provider)" ]; then same_provider=1; fi
     case "$P_PROVIDER" in
         edamame | claude | openai)
-            if [ -z "$P_KEY" ] && [ -z "$(conf_get llm_api_key)" ]; then
+            if [ -z "$P_KEY" ] && { [ -z "$same_provider" ] || [ -z "$(conf_get llm_api_key)" ]; }; then
                 die 2 "EDAMAME_LLM_PROVIDER=$P_PROVIDER needs EDAMAME_LLM_API_KEY (or EDAMAME_LLM_API_KEY_FILE)"
             fi
             ;;
         ollama)
-            if [ -z "$P_BASE_URL" ] && [ -z "$(conf_get llm_base_url)" ]; then
+            if [ -z "$P_BASE_URL" ] && { [ -z "$same_provider" ] || [ -z "$(conf_get llm_base_url)" ]; }; then
                 die 2 "EDAMAME_LLM_PROVIDER=ollama needs EDAMAME_LLM_BASE_URL (e.g. http://localhost:11434)"
             fi
             ;;
@@ -540,8 +546,21 @@ run_with_timeout() {
     wait "$pid"
 }
 
+# unload <label>: stops a LaunchDaemon and waits until launchd has let go of
+# it. bootout can return while the program is still ending, and until it has
+# ended a new bootstrap of the same label fails.
+unload() {
+    local i=0
+    "$LAUNCHCTL" print "system/$1" >/dev/null 2>&1 || return 0
+    "$LAUNCHCTL" bootout "system/$1" >/dev/null 2>&1 || true
+    while [ "$i" -lt 30 ] && "$LAUNCHCTL" print "system/$1" >/dev/null 2>&1; do
+        sleep 1
+        i=$((i + 1))
+    done
+}
+
 stop_daemon() {
-    /bin/launchctl bootout "system/${LABEL}" >/dev/null 2>&1 || true
+    unload "$LABEL"
     # A daemon started earlier with `edamame_posture start` (install.sh,
     # manual use) would hold the same RPC endpoint: stop it too.
     if [ -x "$BINARY" ] && pgrep -f "edamame_posture (start|background-start|foreground-start)" >/dev/null 2>&1; then
@@ -552,11 +571,11 @@ stop_daemon() {
 }
 
 start_daemon() {
-    /bin/launchctl bootstrap system "$PLIST" >>"$LOG_FILE" 2>&1 || die 8 "launchctl bootstrap failed"
-    /bin/launchctl enable "system/${LABEL}" >/dev/null 2>&1 || true
+    "$LAUNCHCTL" bootstrap system "$PLIST" >>"$LOG_FILE" 2>&1 || die 8 "launchctl bootstrap failed"
+    "$LAUNCHCTL" enable "system/${LABEL}" >/dev/null 2>&1 || true
     local i=0
     while [ "$i" -lt 30 ]; do
-        if /bin/launchctl print "system/${LABEL}" 2>/dev/null | grep -q "state = running"; then
+        if "$LAUNCHCTL" print "system/${LABEL}" 2>/dev/null | grep -q "state = running"; then
             log "Daemon running (${LABEL})"
             return 0
         fi
@@ -573,12 +592,22 @@ native_service_supported() {
 }
 
 native_running() {
-    /bin/launchctl print "system/${NATIVE_LABEL}" 2>/dev/null | grep -q "state = running"
+    "$LAUNCHCTL" print "system/${NATIVE_LABEL}" 2>/dev/null | grep -q "state = running"
 }
 
 start_native_service() {
-    run_with_timeout 120 "$BINARY" install-service --conf "$CONF" || die 8 "edamame_posture install-service failed (see $LOG_FILE)"
-    local i=0
+    local i=0 try
+    unload "$NATIVE_LABEL"
+    for try in 1 2 3; do
+        if run_with_timeout 120 "$BINARY" install-service --conf "$CONF"; then break; fi
+        if [ "$try" -eq 3 ]; then
+            # The service this script stopped does not stay down.
+            if [ -f "$NATIVE_PLIST" ]; then "$LAUNCHCTL" bootstrap system "$NATIVE_PLIST" >>"$LOG_FILE" 2>&1 || true; fi
+            die 8 "edamame_posture install-service failed (see $LOG_FILE)"
+        fi
+        log "edamame_posture install-service failed; trying again"
+        sleep 10
+    done
     while [ "$i" -lt 30 ]; do
         if native_running; then
             log "Service running (${NATIVE_LABEL})"
@@ -680,7 +709,7 @@ else
     install_file "$TMP_DIR/plist" "$PLIST" 0644
 
     if [ "$CHANGED" = true ] || [ "$PKG_CHANGED" = true ] ||
-        ! /bin/launchctl print "system/${LABEL}" 2>/dev/null | grep -q "state = running"; then
+        ! "$LAUNCHCTL" print "system/${LABEL}" 2>/dev/null | grep -q "state = running"; then
         stop_daemon
         start_daemon
     else

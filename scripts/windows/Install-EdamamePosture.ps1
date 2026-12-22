@@ -11,8 +11,13 @@
        for the asset (or -Sha256) and its Authenticode signature (signer
        O=EDAMAME TECHNOLOGIES SAS), and installs it to
        %ProgramFiles%\EDAMAME\Posture.
-    2. Writes %ProgramData%\EDAMAME\Provisioning\posture.json (ACL: SYSTEM and
-       Administrators only) holding the Hub enrollment and LLM configuration.
+    2. Writes %ProgramData%\EDAMAME\Provisioning\posture.json holding the Hub
+       enrollment and LLM configuration. Both folders are created with, or
+       brought to, the owner Administrators and access for SYSTEM and
+       Administrators only. When one of them, or a file this script keeps
+       there, is a link or belongs to an account that is not an administrator,
+       the script installs nothing and ends with code 10; an update of a
+       device it has set up goes on whoever the owner is.
     3. EDAMAME >= 2.0.2: renders it as edamame_posture.conf (Linux format, same
        directory) and registers the product's Windows service with
        `edamame_posture install-service --conf <that file>` (service
@@ -53,8 +58,11 @@
 .NOTES
     Exit codes: 0 ok, 1 unexpected error, 2 invalid parameters, 3 unsupported
     platform, 4 download failed, 5 integrity check failed, 6 install failed,
-    7 configuration failed, 8 daemon did not start.
+    7 configuration failed, 8 daemon did not start, 10 the folder
+    %ProgramData%\EDAMAME, or a file this script uses in it, cannot be used:
+    the output says why, docs/security.md what to do.
     Log: %ProgramData%\EDAMAME\Provisioning\Logs\provisioning.log (no secrets).
+    A log folder that cannot be used does not stop the script.
 #>
 [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Unattended MDM script')]
 [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingWriteHost', '', Justification = 'MDM agents capture the host stream')]
@@ -108,15 +116,21 @@ $ProvDir     = Join-Path $env:ProgramData 'EDAMAME\Provisioning'
 $ConfigPath  = Join-Path $ProvDir 'posture.json'
 $StatePath   = Join-Path $ProvDir 'installed.json'
 $NativeConf  = Join-Path $ProvDir 'edamame_posture.conf'
+$StateDir    = Join-Path $ProvDir 'state'
 $ServiceName = 'edamame_posture'
 $LogDir      = Join-Path $ProvDir 'Logs'
 $LogFile     = Join-Path $LogDir 'provisioning.log'
 $TaskPath    = '\EDAMAME\'
 $TaskName    = 'EDAMAME Posture'
+$script:LogReady = $false
+$script:LogProblem = ''
+$script:Notes = @()
+$script:AdministratorSids = $null
 
 function Write-ProvLog([string]$Message) {
     $line = '{0} [edamame-posture] {1}' -f (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'), $Message
     Write-Host $line
+    if (-not $script:LogReady) { return }   # the log folder is not checked yet, or not usable
     try { Add-Content -Path $LogFile -Value $line -Encoding UTF8 } catch { Write-Verbose 'log file not writable' }
 }
 
@@ -138,17 +152,198 @@ function Read-SecretFile([string]$Path) {
     return ((Get-Content -LiteralPath $Path -TotalCount 1) -replace '\s+$', '')
 }
 
-function Set-RestrictedAcl([string]$Path) {
-    # SYSTEM and BUILTIN\Administrators only, no inheritance from the parent.
-    $acl = New-Object System.Security.AccessControl.DirectorySecurity
+function Get-RestrictedAcl([switch]$File) {
+    # SYSTEM and BUILTIN\Administrators only, nothing inherited from the
+    # parent, owner Administrators.
+    $kind = if ($File) { 'FileSecurity' } else { 'DirectorySecurity' }
+    $inherit = if ($File) { 'None' } else { 'ContainerInherit,ObjectInherit' }
+    $acl = New-Object "System.Security.AccessControl.$kind"
     $acl.SetAccessRuleProtection($true, $false)
     foreach ($sid in @('S-1-5-18', 'S-1-5-32-544')) {
         $id = New-Object System.Security.Principal.SecurityIdentifier($sid)
-        $rule = New-Object System.Security.AccessControl.FileSystemAccessRule($id, 'FullControl', 'ContainerInherit,ObjectInherit', 'None', 'Allow')
+        $rule = New-Object System.Security.AccessControl.FileSystemAccessRule($id, 'FullControl', $inherit, 'None', 'Allow')
         $acl.AddAccessRule($rule)
     }
     $acl.SetOwner((New-Object System.Security.Principal.SecurityIdentifier('S-1-5-32-544')))
-    Set-Acl -LiteralPath $Path -AclObject $acl
+    return $acl
+}
+
+function Set-RestrictedAcl([string]$Path) {
+    Set-Acl -LiteralPath $Path -AclObject (Get-RestrictedAcl -File:(Test-Path -LiteralPath $Path -PathType Leaf))
+}
+
+function New-RestrictedFolder([string]$Path) {
+    # The folder has its owner and its access from the moment it exists, and
+    # gets its name last: that fails when anything else already has the name.
+    # PowerShell 7 has the first call in another class.
+    $acl = Get-RestrictedAcl
+    $new = "$Path.$([guid]::NewGuid().ToString('N'))"
+    if ($PSVersionTable.PSVersion.Major -ge 6) { [IO.FileSystemAclExtensions]::Create((New-Object IO.DirectoryInfo($new)), $acl) }
+    else { [IO.Directory]::CreateDirectory($new, $acl) | Out-Null }
+    foreach ($wait in 200, 500, 0) {
+        try { [IO.Directory]::Move($new, $Path); return }
+        catch {
+            # Tried again when access is denied (5) or something is in use (32):
+            # a virus scanner can have the new folder open for a moment.
+            if (-not $wait -or ($_.Exception.GetBaseException().HResult -band 0xFFFF) -notin 5, 32) {
+                try { [IO.Directory]::Delete($new) } catch { Write-Verbose 'the new folder is in use' }
+                throw
+            }
+        }
+        Start-Sleep -Milliseconds $wait
+    }
+}
+
+function Open-FolderHold([string]$Path) {
+    # An open, empty file in a folder. While it is open Windows lets nobody
+    # rename or delete the folder or make it a link, so the path stays this
+    # folder. Windows deletes the file when it is closed or the script ends.
+    $file = Join-Path $Path ".hold.$([guid]::NewGuid().ToString('N'))"
+    return New-Object IO.FileStream($file, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::None, 1, [IO.FileOptions]::DeleteOnClose)
+}
+
+function Get-OwnerSid([string]$Path) {
+    return (Get-Acl -LiteralPath $Path).GetOwner([System.Security.Principal.SecurityIdentifier]).Value
+}
+
+function Get-AdministratorSid {
+    # This account and the direct members of Administrators. Read only when a
+    # path belongs to neither SYSTEM nor Administrators, and once: accounts of
+    # a domain can take time. A member that cannot be read is left out.
+    if ($null -eq $script:AdministratorSids) {
+        $sids = @([Security.Principal.WindowsIdentity]::GetCurrent().User.Value)
+        try {
+            $name = (New-Object System.Security.Principal.SecurityIdentifier('S-1-5-32-544')).Translate([Security.Principal.NTAccount]).Value.Split('\')[-1]
+            $group = [ADSI]"WinNT://$env:COMPUTERNAME/$name,group"
+            foreach ($member in @($group.psbase.Invoke('Members'))) {
+                try {
+                    $bytes = [byte[]]$member.GetType().InvokeMember('objectSid', 'GetProperty', $null, $member, $null)
+                    $sids += (New-Object System.Security.Principal.SecurityIdentifier($bytes, 0)).Value
+                } catch { Write-Verbose 'a member of Administrators cannot be read' }
+            }
+        } catch { Write-Verbose 'the members of Administrators cannot be read' }
+        $script:AdministratorSids = $sids
+    }
+    return $script:AdministratorSids
+}
+
+function Get-ServiceCommand([string]$Name) {
+    # The command line of a registered service, or ''. Only administrators
+    # can register one.
+    $key = Get-ItemProperty -LiteralPath "HKLM:\SYSTEM\CurrentControlSet\Services\$Name" -ErrorAction SilentlyContinue
+    if ($key -and $key.PSObject.Properties['ImagePath']) { return [string]$key.ImagePath }
+    return ''
+}
+
+function Get-PathProblem([string]$Path, [switch]$Folder, [switch]$InUse, [switch]$Present, [string]$Holds) {
+    # Why a file or folder cannot be used and what to do, or ''. One that is
+    # not there is no problem, except with -Present. The owner of a path can
+    # always change its access, so it has to be SYSTEM, Administrators or an
+    # administrator. -InUse: the service on this device already works with this
+    # path, and an update goes on whoever the owner is.
+    # Something else can have the name of a folder from one call to the next: a
+    # folder is looked at several times, so that one which changes is found.
+    # -Holds: a file that has to be in the folder at each look.
+    foreach ($look in 1..$(if ($Folder) { 20 } else { 1 })) {
+        $held = -not $Holds -or [IO.File]::Exists($Holds)
+        $item = Get-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue
+        if (-not $item) { return $(if ($Present) { "$Path cannot be created" } else { '' }) }
+        $hardLink = $false
+        try { $hardLink = -not $item.PSIsContainer -and $item.LinkType -eq 'HardLink' } catch { Write-Verbose 'gone, or not readable' }
+        if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $hardLink) { return "$Path is a link. Check where it leads, delete the link, then run the script again" }
+        if ($Folder -and -not $item.PSIsContainer) { return "$Path is not a folder. Check what it is, delete it, then run the script again" }
+        if (-not $held) { return "$Path was exchanged while the script looked at it. Check what it is, then run the script again" }
+        if ($InUse) { continue }
+        $owner = 'not readable'
+        try { $owner = Get-OwnerSid $Path } catch { if (-not $Present -and -not (Get-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue)) { return '' } }
+        if ($owner -in @('S-1-5-18', 'S-1-5-32-544') -or $owner -in @(Get-AdministratorSid)) { continue }
+        return "$Path belongs to an account that is not an administrator of this device (owner: $owner). If an administrator of your organization created it, run icacls `"$Path`" /setowner `"*S-1-5-32-544`" /T, then run the script again. Otherwise check what it holds and delete it, with the settings in it"
+    }
+    return ''
+}
+
+function Protect-Item([string]$Path, [switch]$Folder, [switch]$InUse) {
+    # Gives a file or folder the restricted access and the owner
+    # Administrators; a missing folder is created with both. Returns '' or why
+    # the path cannot be used.
+    $there = [bool](Get-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue)
+    $problem = Get-PathProblem $Path -Folder:$Folder -InUse:$InUse
+    if ($problem) { return $problem }
+    if ($Folder -and $there) {
+        # An empty folder is replaced: another program can still have it open.
+        # This never deletes a folder that holds something.
+        try { [IO.Directory]::Delete($Path); $there = $false } catch [IO.DirectoryNotFoundException] { $there = $false } catch { Write-Verbose 'not empty, or in use' }
+    }
+    $hold = $null
+    try {
+        # A folder that is not there, or not any more, is always created: when
+        # something has taken the name since then, that is an error.
+        if ($Folder -and -not $there) { New-RestrictedFolder $Path }
+        elseif ($Folder -or (Test-Path -LiteralPath $Path)) {
+            if ($Folder) {
+                # The access is set by path. The open file keeps the path on
+                # the folder that is looked at here.
+                try { $hold = Open-FolderHold $Path } catch { if (-not $InUse) { throw } }
+                $problem = Get-PathProblem $Path -Folder -InUse:$InUse -Present -Holds $(if ($hold) { $hold.Name } else { '' })
+                if ($problem) { return $problem }
+            }
+            $owner = 'not readable'
+            try { $owner = Get-OwnerSid $Path } catch { Write-Verbose 'the owner cannot be read' }
+            Set-RestrictedAcl $Path
+            if ($owner -notin @('S-1-5-18', 'S-1-5-32-544')) { $script:Notes += "$Path now belongs to Administrators (owner before: $owner)" }
+        }
+    } catch {
+        if ($Folder -or (Test-Path -LiteralPath $Path)) { return "the access to $Path cannot be restricted ($($_.Exception.Message))" }
+    } finally { if ($hold) { $hold.Dispose() } }
+    # Looked at once more: what is written next goes there.
+    return (Get-PathProblem $Path -Folder:$Folder -Present:$Folder)
+}
+
+function Initialize-Log([string[]]$Names, [switch]$InUse) {
+    # The log folder and the log files of this run. Returns '' or why no log
+    # file is written: the script goes on without one. A log file that is a
+    # link, or not the machine's, is deleted and started again.
+    $problem = Protect-Item $LogDir -Folder -InUse:$InUse
+    if ($problem) { return $problem }
+    try {
+        foreach ($file in @(Get-ChildItem -LiteralPath $LogDir -Force)) {
+            if (-not @($Names | Where-Object { $file.Name -like $_ })) { continue }
+            if (Protect-Item $file.FullName -InUse:$InUse) {
+                $file.Delete()
+                $script:Notes += "$($file.FullName) was not a log file of this device and was deleted"
+            }
+        }
+    } catch { return "$LogDir cannot be used ($($_.Exception.Message))" }
+    return ''
+}
+
+function Initialize-ProvisioningFolder {
+    # %ProgramData%\EDAMAME, Provisioning and the files this script keeps
+    # there, from the top; whatever else the folders hold is not looked at.
+    # Returns '' or why they cannot be used; the script then writes nothing
+    # there. A log folder that cannot be used only ends the log file.
+    $command = Get-ServiceCommand $ServiceName
+    $older = Test-Path -LiteralPath $Launcher
+    $installed = $older -or [bool]$command
+    $configured = $older -or $command.IndexOf($NativeConf, [StringComparison]::OrdinalIgnoreCase) -ge 0
+    $problem = Protect-Item (Split-Path -Parent $ProvDir) -Folder -InUse:$installed
+    if (-not $problem) { $problem = Protect-Item $ProvDir -Folder -InUse:$configured }
+    foreach ($path in $ConfigPath, $StatePath, $NativeConf, $StateDir) {
+        if (-not $problem) { $problem = Protect-Item $path -InUse:$configured }
+    }
+    if ($problem) { return $problem }
+    $script:LogProblem = Initialize-Log 'provisioning.log', 'launcher.log*' -InUse:$configured
+    $script:LogReady = -not $script:LogProblem
+    return ''
+}
+
+function Write-LogOutput($Lines) {
+    # What a program said: to the log file, or to the output without one.
+    if (-not $Lines) { return }
+    if ($script:LogReady) {
+        try { $Lines | Out-File -Append -FilePath $LogFile -Encoding UTF8; return } catch { Write-Verbose 'log file not writable' }
+    }
+    foreach ($line in $Lines) { Write-Host $line }
 }
 
 function Test-EdamameSignature([string]$Path) {
@@ -325,9 +520,9 @@ if (-not [Environment]::Is64BitProcess) {
 $principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
 if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { Stop-WithCode 2 'run as SYSTEM or an elevated administrator' }
 
-New-Item -ItemType Directory -Force -Path $ProvDir | Out-Null
-Set-RestrictedAcl $ProvDir
-New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
+$folderProblem = Initialize-ProvisioningFolder
+foreach ($note in $Notes) { Write-ProvLog $note }
+if ($LogProblem) { Write-ProvLog "WARNING: no log file is written: $LogProblem" }
 
 if (-not $P.Pin -and $pinFileSetting) { $P.Pin = Read-SecretFile $pinFileSetting }
 if (-not $P.LlmApiKey -and $keyFileSetting) { $P.LlmApiKey = Read-SecretFile $keyFileSetting }
@@ -359,15 +554,20 @@ if ($P.Source -notin @('github', 'choco')) { Stop-WithCode 2 'Source must be git
 # ---------------------------------------------------------------------------
 if ($P.Action -eq 'uninstall') {
     Write-ProvLog 'Uninstalling EDAMAME Posture'
-    if (Test-NativeService) { & $Exe uninstall-service | Out-File -Append -FilePath $LogFile -Encoding UTF8 }
+    if (Test-NativeService) {
+        $said = & $Exe uninstall-service
+        Write-LogOutput $said
+    }
     Stop-Posture
     Unregister-ScheduledTask -TaskPath $TaskPath -TaskName $TaskName -Confirm:$false -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $InstallDir -Recurse -Force -ErrorAction SilentlyContinue
+    if ($folderProblem) { Stop-WithCode 10 "EDAMAME Posture is removed, but nothing was deleted in ${ProvDir}: $folderProblem" }
     Remove-Item -LiteralPath $ConfigPath, $StatePath, $NativeConf -Force -ErrorAction SilentlyContinue
-    Remove-Item -LiteralPath (Join-Path $ProvDir 'state') -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $StateDir -Recurse -Force -ErrorAction SilentlyContinue
     Write-ProvLog 'Uninstall complete (logs kept in %ProgramData%\EDAMAME\Provisioning\Logs)'
     exit 0
 }
+if ($folderProblem) { Stop-WithCode 10 "Nothing was installed: $folderProblem" }
 
 try {
     Write-ProvLog ("Provisioning EDAMAME Posture (version: {0}, source: {1}, provider: {2}, hub: {3}, pin: {4}, llm key: {5})" -f `
@@ -424,7 +624,7 @@ try {
     $currentHash = if (Test-Path -LiteralPath $Exe) { Get-Sha256 $Exe } else { '' }
 
     $tmp = Join-Path ([IO.Path]::GetTempPath()) ('edamame-' + [guid]::NewGuid().ToString('N'))
-    New-Item -ItemType Directory -Path $tmp | Out-Null
+    New-RestrictedFolder $tmp
     try {
         $candidate = $null
         $targetVersion = $P.Version
@@ -433,8 +633,10 @@ try {
             if (-not $choco) { Stop-WithCode 3 'Chocolatey (choco.exe) is not installed' }
             $chocoArgs = @('upgrade', 'edamame-posture', '-y', '--no-progress')
             if ($P.Version -ne 'latest') { $chocoArgs += @('--version', $P.Version, '--allow-downgrade') }
-            & $choco.Source @chocoArgs | Out-File -Append -FilePath $LogFile -Encoding UTF8
-            if ($LASTEXITCODE -ne 0) { Stop-WithCode 6 "choco exited with $LASTEXITCODE" }
+            $said = & $choco.Source @chocoArgs
+            $code = $LASTEXITCODE
+            Write-LogOutput $said
+            if ($code -ne 0) { Stop-WithCode 6 "choco exited with $code" }
             $chocoRoot = if ($env:ChocolateyInstall) { $env:ChocolateyInstall } else { Join-Path $env:ProgramData 'chocolatey' }
             $candidate = Join-Path $chocoRoot 'lib\edamame-posture\tools\edamame_posture.exe'
             if (-not (Test-Path -LiteralPath $candidate)) { Stop-WithCode 6 "choco did not install $candidate" }
@@ -477,6 +679,7 @@ try {
             New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
             Copy-Item -LiteralPath $candidate -Destination $Exe -Force
             @{ version = $targetVersion; sha256 = $expected; source = $P.Source } | ConvertTo-Json | Set-Content -LiteralPath $StatePath -Encoding UTF8
+            Set-RestrictedAcl $StatePath
             $binaryChanged = $true
             Write-ProvLog "Installed edamame_posture $targetVersion to $Exe"
         } else {
@@ -488,9 +691,10 @@ try {
 
     if ($configChanged) {
         Set-Content -LiteralPath $ConfigPath -Value $newJson -Encoding UTF8
+        Set-RestrictedAcl $ConfigPath
         Write-ProvLog "Configuration written to $ConfigPath"
     }
-    New-Item -ItemType Directory -Force -Path (Join-Path $ProvDir 'state') | Out-Null
+    if (-not (Test-Path -LiteralPath $StateDir)) { New-RestrictedFolder $StateDir }
 
     if (Test-NativeService) {
         # -------------------------------------------------------------------
@@ -500,6 +704,7 @@ try {
         $oldConf = if (Test-Path -LiteralPath $NativeConf) { [IO.File]::ReadAllText($NativeConf) } else { '' }
         if ($confText -ne $oldConf) {
             [IO.File]::WriteAllText($NativeConf, $confText, (New-Object Text.UTF8Encoding($false)))
+            Set-RestrictedAcl $NativeConf
             $configChanged = $true
             Write-ProvLog "Service configuration written to $NativeConf"
         }
@@ -512,8 +717,10 @@ try {
         }
         $svc = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
         if ($binaryChanged -or $configChanged -or $legacy -or -not $svc -or $svc.Status -ne 'Running') {
-            & $Exe install-service --conf $NativeConf | Out-File -Append -FilePath $LogFile -Encoding UTF8
-            if ($LASTEXITCODE -ne 0) { Stop-WithCode 8 "edamame_posture install-service exited with $LASTEXITCODE; see $LogFile and %ProgramData%\EDAMAME\Posture\edamame_posture_service.log" }
+            $said = & $Exe install-service --conf $NativeConf
+            $code = $LASTEXITCODE
+            Write-LogOutput $said
+            if ($code -ne 0) { Stop-WithCode 8 "edamame_posture install-service exited with $code; see $(if ($LogReady) { $LogFile } else { 'the lines above' }) and %ProgramData%\EDAMAME\Posture\edamame_posture_service.log" }
             $ok = $false
             for ($i = 0; $i -lt 30; $i++) {
                 Start-Sleep -Seconds 2

@@ -1,7 +1,7 @@
 #!/bin/sh
 # Static checks and unit tests for this repository. Tools that are not
 # installed are reported as SKIP, not as a pass.
-#   PWSH=/path/to/pwsh             PowerShell 7 for the .ps1 parse check
+#   PWSH=/path/to/pwsh             PowerShell 7 for the .ps1 parse check and tests
 #   PSSA_MODULE_PATH=/path          directory holding PSScriptAnalyzer
 #   ANSIBLE_BIN_DIR=/path/bin       directory holding ansible-playbook / ansible-lint
 #   EDAMAME_POSTURE_WRAPPER=/path   edamame_posture/linux/edamame_posture_daemon.sh
@@ -12,14 +12,14 @@ ok() { echo "PASS  $*"; }
 ko() { echo "FAIL  $*"; FAIL=1; }
 skip() { echo "SKIP  $*"; }
 
-for f in scripts/linux/*.sh tests/linux_conf_test.sh tools/lint.sh; do
+for f in scripts/linux/*.sh scripts/ninjaone/*.sh tests/linux_conf_test.sh tests/ninjaone_test.sh tests/policy_keys_test.sh tools/lint.sh; do
     if sh -n "$f"; then ok "sh -n $f"; else ko "sh -n $f"; fi
 done
 for f in scripts/macos/*.sh tests/macos_conf_test.sh; do
     if bash -n "$f"; then ok "bash -n $f"; else ko "bash -n $f"; fi
 done
 if command -v shellcheck >/dev/null 2>&1; then
-    if shellcheck -s sh scripts/linux/*.sh tests/linux_conf_test.sh tools/lint.sh; then ok "shellcheck (sh)"; else ko "shellcheck (sh)"; fi
+    if shellcheck -s sh scripts/linux/*.sh scripts/ninjaone/*.sh tests/linux_conf_test.sh tests/ninjaone_test.sh tests/policy_keys_test.sh tools/lint.sh; then ok "shellcheck (sh)"; else ko "shellcheck (sh)"; fi
     if shellcheck scripts/macos/*.sh tests/macos_conf_test.sh; then ok "shellcheck (bash)"; else ko "shellcheck (bash)"; fi
 else
     skip "shellcheck not installed"
@@ -27,7 +27,16 @@ fi
 
 if sh tests/linux_conf_test.sh >/tmp/edamame_lint_linux.$$ 2>&1; then ok "tests/linux_conf_test.sh"; else ko "tests/linux_conf_test.sh"; cat /tmp/edamame_lint_linux.$$; fi
 if bash tests/macos_conf_test.sh >/tmp/edamame_lint_macos.$$ 2>&1; then ok "tests/macos_conf_test.sh"; else ko "tests/macos_conf_test.sh"; cat /tmp/edamame_lint_macos.$$; fi
-rm -f /tmp/edamame_lint_linux.$$ /tmp/edamame_lint_macos.$$
+if sh tests/ninjaone_test.sh >/tmp/edamame_lint_ninjaone.$$ 2>&1; then ok "tests/ninjaone_test.sh"; grep '^note:' /tmp/edamame_lint_ninjaone.$$; else ko "tests/ninjaone_test.sh"; cat /tmp/edamame_lint_ninjaone.$$; fi
+rm -f /tmp/edamame_lint_linux.$$ /tmp/edamame_lint_macos.$$ /tmp/edamame_lint_ninjaone.$$
+
+if command -v python3 >/dev/null 2>&1; then
+    if python3 tools/check_policy_keys.py; then ok "policy keys"; else ko "policy keys"; fi
+    if sh tests/policy_keys_test.sh >/tmp/edamame_lint_keys.$$ 2>&1; then ok "tests/policy_keys_test.sh"; else ko "tests/policy_keys_test.sh"; cat /tmp/edamame_lint_keys.$$; fi
+    rm -f /tmp/edamame_lint_keys.$$
+else
+    skip "python3 not installed: policy keys not compared"
+fi
 
 PWSH="${PWSH:-$(command -v pwsh || true)}"
 if [ -n "$PWSH" ]; then
@@ -46,11 +55,14 @@ if [ -n "$PWSH" ]; then
             }
         }
         exit $bad'; then ok "PowerShell parse"; else ko "PowerShell parse"; fi
+    if "$PWSH" -NoProfile -File tests/ninjaone_test.ps1 >/tmp/edamame_lint_ps.$$ 2>&1; then ok "tests/ninjaone_test.ps1"; else ko "tests/ninjaone_test.ps1"; cat /tmp/edamame_lint_ps.$$; fi
+    if "$PWSH" -NoProfile -File tests/windows_installers_test.ps1 >/tmp/edamame_lint_ps.$$ 2>&1; then ok "tests/windows_installers_test.ps1"; else ko "tests/windows_installers_test.ps1"; cat /tmp/edamame_lint_ps.$$; fi
+    rm -f /tmp/edamame_lint_ps.$$
     if [ -n "${PSSA_MODULE_PATH:-}" ]; then
         # shellcheck disable=SC2016
         if "$PWSH" -NoProfile -Command '
             $env:PSModulePath = $env:PSSA_MODULE_PATH + [IO.Path]::PathSeparator + $env:PSModulePath
-            $r = Invoke-ScriptAnalyzer -Path scripts/windows -Recurse -Severity Warning,Error
+            $r = Invoke-ScriptAnalyzer -Path scripts -Recurse -Severity Warning,Error
             $r | Format-Table -AutoSize ScriptName,Line,RuleName,Message | Out-String -Width 200
             exit @($r).Count'; then ok "PSScriptAnalyzer (warnings, errors)"; else ko "PSScriptAnalyzer"; fi
     else

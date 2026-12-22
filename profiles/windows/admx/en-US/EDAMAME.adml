@@ -7,6 +7,7 @@
     <stringTable>
       <string id="SUPPORTED_EDAMAME_2_0_2">EDAMAME Security 2.0.2 or later</string>
       <string id="SUPPORTED_EDAMAME_2_0_5">EDAMAME Security 2.0.5 or later</string>
+      <string id="SUPPORTED_EDAMAME_2_3_6">EDAMAME Security 2.3.6 or later</string>
       <string id="EDAMAME">EDAMAME</string>
       <string id="EDAMAMESecurity">EDAMAME Security</string>
       <string id="OrganizationName">Organization name</string>
@@ -55,6 +56,10 @@
       <string id="LockMonitoring_Help">The user cannot change session capture, file event monitoring or automatic LAN scanning away from the values set above, and turning protection off leaves them running.</string>
       <string id="HideAISettings">Hide the AI model settings</string>
       <string id="HideAISettings_Help">Hides the model connection section of Config > AI.</string>
+      <string id="UpdateChannel">Update channel</string>
+      <string id="UpdateChannel_Help">The versions the app offers the device. stable: released versions only. beta: beta versions too. The user cannot change a configured value; Not configured: the user decides (stable unless the user asks for beta versions). An earlier version of the app ignores this policy.</string>
+      <string id="UpdateChannel_stable">Stable</string>
+      <string id="UpdateChannel_beta">Beta</string>
     </stringTable>
     <presentationTable>
       <presentation id="OrganizationName">
@@ -85,6 +90,9 @@
       </presentation>
       <presentation id="AssistantLevel">
         <dropdownList refId="AssistantLevel" noSort="true">Assistant level</dropdownList>
+      </presentation>
+      <presentation id="UpdateChannel">
+        <dropdownList refId="UpdateChannel" noSort="true">Update channel</dropdownList>
       </presentation>
     </presentationTable>
   </resources>

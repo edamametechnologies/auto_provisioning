@@ -131,7 +131,100 @@ else
     fail "ollama render exited $?"
 fi
 
-# 9. Optional: the real service wrapper accepts the rendered files.
+# 9. The package manager, with stubs for its programs. apt-get says what is in
+# "says" and fails as often as "fail" tells.
+mkdir -p "$WORK/bin" "$WORK/d"
+cat >"$WORK/bin/apt-get" <<EOF
+#!/bin/sh
+echo "apt-get \$*" >>"$WORK/d/calls"
+n="\$(cat "$WORK/d/fail")"
+[ "\$n" -gt 0 ] || exit 0
+echo \$((n - 1)) >"$WORK/d/fail"
+cat "$WORK/d/says"
+exit 100
+EOF
+cat >"$WORK/bin/dpkg-query" <<EOF
+#!/bin/sh
+# dpkg-query -W -f=<format> <package>; a file per package that dpkg knows.
+f="$WORK/d/dpkg-\$3"
+[ -e "\$f" ] || { echo "no packages found" >&2; exit 1; }
+case "\$2" in *Version*) cat "\$f"; echo ;; *) sed 's/|.*//' "\$f" ;; esac
+EOF
+cat >"$WORK/bin/apt-cache" <<EOF
+#!/bin/sh
+echo " \$2 | 2.3.6-1 | https://repo.example stable/main amd64 Packages"
+EOF
+printf '#!/bin/sh\nexit 0\n' >"$WORK/bin/systemctl"
+chmod +x "$WORK"/bin/*
+LOCKED='E: Could not get lock /var/lib/dpkg/lock-frontend. It is held by process 42 (apt)'
+WAIT=300
+VERSION=latest
+packages() { # packages <what apt-get says> <how often it fails> <function and its arguments...>
+    printf '%s\n' "$1" >"$WORK/d/says"
+    echo "$2" >"$WORK/d/fail"
+    rm -f "$WORK/d/calls"
+    : >"$WORK/p.conf"
+    shift 2
+    (
+        PATH="$WORK/bin:$PATH" EDAMAME_PROVISIONING_LIB=1 EDAMAME_TEST_CONF="$WORK/p.conf" EDAMAME_LOG_FILE="$WORK/d/log"
+        export PATH EDAMAME_PROVISIONING_LIB EDAMAME_TEST_CONF EDAMAME_LOG_FILE
+        # shellcheck disable=SC1090
+        . "$SCRIPT"
+        # shellcheck disable=SC2034  # read by the functions of the script
+        TMP_DIR="$WORK/d" LOCK_WAIT="$WAIT" P_VERSION="$VERSION" APT_LIST="$WORK/d/list" APT_KEYRING="$WORK/d/keyring" DROPIN_DIR="$WORK/d/drop" DROPIN="$WORK/d/drop/x" OPENRC_CONFD="$WORK/d/confd"
+        # shellcheck disable=SC2329  # called by pkg
+        sleep() { command sleep 0.1; }
+        trap - EXIT INT TERM
+        "$@"
+    ) >"$WORK/out" 2>"$WORK/stderr"
+    CODE=$?
+    CALLS="$(cat "$WORK/d/calls" 2>/dev/null)"
+}
+is() { # is <label> <code> <calls of apt-get>
+    if [ "$CODE" -eq "$2" ] && [ "$CALLS" = "$3" ]; then pass "$1"; else fail "$1: code $CODE, calls: $CALLS, $(cat "$WORK/stderr")"; fi
+}
+packages "$LOCKED" 0 pkg apt-get update
+is "packages: works at once" 0 "apt-get update"
+packages "$LOCKED" 2 pkg apt-get update
+is "packages: waits while another program holds the lock" 0 "apt-get update
+apt-get update
+apt-get update"
+packages "ERROR: Unable to lock database: Resource temporarily unavailable" 1 pkg apt-get update
+is "packages: the same with the words of apk" 0 "apt-get update
+apt-get update"
+packages 'E: Unable to locate package x' 9 pkg apt-get install x
+is "packages: another error ends it at once" 100 "apt-get install x"
+WAIT=0
+packages "$LOCKED" 9 pkg apt-get update
+WAIT=300
+is "packages: does not wait for ever" 100 "apt-get update"
+
+rm -f "$WORK"/d/dpkg-*
+packages '' 0 uninstall
+is "removal: nothing is installed" 0 ""
+printf 'install ok installed|2.3.5-1' >"$WORK/d/dpkg-edamame-posture"
+packages '' 0 uninstall
+is "removal: only the package that is there" 0 "apt-get purge -y -qq edamame-posture"
+printf 'deinstall ok config-files|2.3.5-1' >"$WORK/d/dpkg-edamame-security"
+packages "$LOCKED" 1 uninstall
+is "removal: both, after a wait" 0 "apt-get purge -y -qq edamame-security edamame-posture
+apt-get purge -y -qq edamame-security edamame-posture"
+packages 'dpkg: error' 9 uninstall
+is "removal: a package that stays is an error" 6 "apt-get purge -y -qq edamame-security edamame-posture"
+if grep -q 'Uninstall complete' "$WORK/stderr" || [ -e "$WORK/p.conf" ]; then fail "removal that failed: $(cat "$WORK/stderr")"; else pass "removal that failed: not called complete, the configuration is deleted"; fi
+
+resolves() { # resolves <version> <what is printed> <code>
+    VERSION="$1"
+    packages '' 0 apt_resolve edamame-posture
+    if [ "$CODE" -eq "$3" ] && [ "$(cat "$WORK/out")" = "$2" ]; then pass "version $1 -> ${2:-code $3}"; else fail "version $1: code $CODE, $(cat "$WORK/out") $(cat "$WORK/stderr")"; fi
+}
+resolves latest edamame-posture 0
+resolves 2.3.6 edamame-posture=2.3.6-1 0
+resolves 2.3.5 edamame-posture=2.3.5-1 0
+printf 'deinstall ok config-files|2.3.5-1' >"$WORK/d/dpkg-edamame-posture"
+resolves 2.3.5 "" 4
+
+# 10. Optional: the real service wrapper accepts the rendered files.
 WRAPPER="${EDAMAME_POSTURE_WRAPPER:-}"
 if [ -n "$WRAPPER" ] && [ -f "$WRAPPER" ]; then
     STUB="$WORK/stub_posture"

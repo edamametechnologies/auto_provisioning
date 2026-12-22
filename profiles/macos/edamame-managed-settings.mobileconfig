@@ -10,7 +10,8 @@
   /Library/Application Support/EDAMAME/Managed/secrets.json (root:wheel 0600),
   read by the EDAMAME Helper (see docs/app-configuration.md).
 
-  HubEmail accepts MDM variables, e.g. Jamf $EMAIL or Intune {{mail}}.
+  HubEmail accepts MDM variables, e.g. Jamf $EMAIL, Intune {{mail}} or
+  NinjaOne ${device.owner.email}.
   Remove the keys you do not want to manage: an absent key is left to the user.
 -->
 <plist version="1.0">
@@ -84,6 +85,11 @@
 
             <key>HideAISettings</key>
             <false/>
+
+            <!-- stable or beta; EDAMAME >= 2.3.6 (earlier versions ignore it).
+                 While set, the user cannot change it. -->
+            <key>UpdateChannel</key>
+            <string>stable</string>
         </dict>
     </array>
 </dict>

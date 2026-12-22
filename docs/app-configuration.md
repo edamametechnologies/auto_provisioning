@@ -37,7 +37,7 @@ Templates: [profiles/macos/edamame-managed-settings.mobileconfig](../profiles/ma
 | Key | Type | Meaning |
 |---|---|---|
 | `OrganizationName` | string | Shown as "Managed by <org>" in the app and its notice |
-| `HubEmail` | string | Hub account `user@domain`; accepts MDM variables (Jamf / Kandji `$EMAIL`, Intune `{{mail}}` in macOS custom profiles). A value still holding `$`, `{{` or `%` is rejected |
+| `HubEmail` | string | Hub account `user@domain`; accepts MDM variables (Jamf / Kandji `$EMAIL`, Intune `{{mail}}`, NinjaOne `${device.owner.email}` in macOS custom profiles). A value still holding `$`, `{{` or `%` is rejected |
 | `HubEmailSource` | `policy` / `upn` | Windows: `upn` enrolls with the signed-in user's user principal name (Entra ID / AD) |
 | `LockHubEnrollment` | bool | The user cannot change or disconnect the Hub account |
 | `LLMProvider` | `portal` / `claude` / `openai` / `ollama` / `mistral` / `none` | The model the Assistant and detection adjudication use. `mistral` needs EDAMAME Security 2.3.4 or later; an earlier version reports the value as an error and leaves the AI configuration as it is |
@@ -54,6 +54,7 @@ Templates: [profiles/macos/edamame-managed-settings.mobileconfig](../profiles/ma
 | `LanAutoScan` | bool | Turns automatic LAN scanning on / off (2.0.5). It scans only the networks with LAN consent: the user's, or `NetworkMonitoringConsent` |
 | `LockMonitoring` | bool | The user cannot change capture / file monitoring / LAN auto-scan away from the policy; turning protection off leaves them running |
 | `HideAISettings` | bool | Hides the model connection section of Config > AI |
+| `UpdateChannel` | `stable` / `beta` | The versions the app offers the device: released versions only, or beta versions too. Needs EDAMAME Security 2.3.6 or later; an earlier version ignores the key. While it is set, the user cannot change it (there is no separate lock key); any other value keeps the device on `stable` and is reported. It applies to the app installed from the EDAMAME download (PKG, bundle), not to a store build |
 
 Booleans: plist `<true/>` / `<false/>`, registry `REG_DWORD` 0 / 1, or the
 strings `true` / `false` / `1` / `0`. A lock without the value it locks is
@@ -88,10 +89,21 @@ sudo install -o root -g wheel -m 0600 secrets.json "/Library/Application Support
 Windows (elevated PowerShell):
 
 ```powershell
-$dir = "$env:ProgramData\EDAMAME\Managed"
-New-Item -ItemType Directory -Force $dir | Out-Null
-icacls $dir /inheritance:r /grant:r "SYSTEM:(OI)(CI)F" "Administrators:(OI)(CI)F"
-Copy-Item secrets.json "$dir\secrets.json"
+$dirs = "$env:ProgramData\EDAMAME", "$env:ProgramData\EDAMAME\Managed"
+foreach ($dir in $dirs) {
+    New-Item -ItemType Directory -Force $dir | Out-Null
+    # SYSTEM and Administrators only
+    icacls $dir /inheritance:r /grant:r "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F"
+}
+Get-Item -Force $dirs | Format-List FullName, LinkType, @{ n = 'Owner'; e = { (Get-Acl $_.FullName).Owner } }
+```
+
+Both folders must show SYSTEM, Administrators or one of your administrators as
+`Owner` and no `LinkType`; otherwise see
+[security.md](security.md#files-and-permissions) first. Then:
+
+```powershell
+Copy-Item secrets.json "$env:ProgramData\EDAMAME\Managed\secrets.json"
 ```
 
 ## When settings apply, and who wins
@@ -104,6 +116,8 @@ Copy-Item secrets.json "$dir\secrets.json"
 - **Unlocked** values are defaults: applied the first time and whenever the
   organization changes them; a user change in between is kept.
 - **Removed** keys: the last applied value stays, the lock is released.
+  `UpdateChannel` is the exception: the user's own choice applies again
+  (stable unless the user asked for beta versions).
 - Problems (invalid key, secrets file refused, Hub refused the PIN) are listed
   in Config > Info and raise one notification.
 

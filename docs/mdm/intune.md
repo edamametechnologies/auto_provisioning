@@ -45,7 +45,7 @@ the key.
    ```
    (EDAMAME >= 2.0.2 installs the `edamame_posture` Windows service; older
    releases the `\EDAMAME\EDAMAME Posture` scheduled task.)
-5. Return codes: add `2`-`8` as **Failed** (defaults treat unknown codes as failed).
+5. Return codes: add `2`-`8` and `10` as **Failed** (defaults treat unknown codes as failed).
 
 The Win32 install command is visible to Intune admins and written to the
 Intune Management Extension log on the device; keep secrets in the packaged

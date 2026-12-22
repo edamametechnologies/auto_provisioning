@@ -29,6 +29,7 @@ scripts/
   macos/install-edamame-app.sh        App + helper PKG install + verification (B)
   windows/Install-EdamamePosture.ps1  exe install + verification, config, service (A)
   windows/Install-EdamameApp.ps1      All-in-one bundle install + verification (B)
+  ninjaone/                           NinjaOne: custom fields to the scripts above (A, B)
 profiles/
   macos/edamame-pppc-login-items.mobileconfig          Full Disk Access + managed login items (works today)
   macos/edamame-managed-settings.mobileconfig         app managed settings (EDAMAME >= 2.0.2)
@@ -65,14 +66,17 @@ Every script reads the same parameters:
 | `EDAMAME_LLM_API_KEY` | Portal API key (`edm_...`) or provider key |
 | `EDAMAME_LLM_MODEL`, `EDAMAME_LLM_BASE_URL` | Model; Ollama URL or API base URL |
 | `EDAMAME_AGENTIC_MODE` | `analyze` (default when a provider is set), `auto`, or `disabled` |
-| `EDAMAME_VERSION` | `latest` (default) or an exact version such as `2.0.1` |
+| `EDAMAME_VERSION` | `latest` (default) or an exact version such as `2.0.1`. Linux: the package repository holds the current release only |
 | `EDAMAME_SHA256` | Expected SHA-256 of the download (with an exact version) |
 | `EDAMAME_ACTION` | `install` (default) or `uninstall` |
 
 Exit codes are the same everywhere: `0` ok, `1` unexpected error, `2` invalid
 parameters, `3` unsupported platform, `4` download failed, `5` integrity check
-failed, `6` install failed, `7` configuration failed, `8` service did not start
-(`3010` from `Install-EdamameApp.ps1` = installed, reboot required).
+failed, `6` install or removal failed, `7` configuration failed, `8` service
+did not start, `10` (Windows, Posture and the NinjaOne script)
+`%ProgramData%\EDAMAME`, or a file the script uses in it, cannot be used
+([causes and what to do](docs/security.md#files-and-permissions)). `3010` from
+`Install-EdamameApp.ps1` = installed, reboot required.
 
 The scripts are idempotent: a re-run with the same parameters downloads
 nothing and does not restart anything. Parameters left out keep their current
@@ -104,22 +108,22 @@ Downloads are checked against the release's signed `SHA256SUMS`; see
   reports nothing. The scripts refuse an agentic mode without a provider.
 - **Network egress** to `github.com`, `api.github.com`,
   `objects.githubusercontent.com` / `release-assets.githubusercontent.com`
-  (downloads), `edamame.s3.eu-west-1.amazonaws.com` (Linux packages), and the
-  EDAMAME Hub / Portal endpoints at run time.
+  (downloads), `edamame.s3.eu-west-1.amazonaws.com` (Linux packages),
+  `raw.githubusercontent.com` (NinjaOne scripts only), and the EDAMAME Hub /
+  Portal endpoints at run time.
 
 ## Security notes
 
 - **The Hub PIN and the LLM API key are secrets.** Deliver them through your
-  MDM's secret mechanism (Ansible Vault, Jamf script parameters restricted to
-  admins, Intune script content restricted by RBAC, a root-only file), never
-  in a script committed to git. The `$Embedded` / `: "${EDAMAME_...:=}"`
-  blocks exist for tools that cannot pass parameters: fill them only in a
-  private copy uploaded to the MDM.
+  MDM's secret mechanism (Ansible Vault, NinjaOne Secure custom fields, Jamf
+  script parameters restricted to admins, Intune script content restricted by
+  RBAC, a root-only file), never in a script committed to git. The
+  `$Embedded` / `: "${EDAMAME_...:=}"` blocks exist for tools that cannot pass
+  parameters: fill them only in a private copy uploaded to the MDM.
 - **Configuration files are root-only.** `/etc/edamame_posture.conf` and the
   macOS provisioning file are `0600 root`; the Windows `posture.json` lives in
-  a directory whose ACL is SYSTEM + Administrators only. A world-readable
-  posture configuration leaks the LLM key: the Linux service conf once shipped
-  `0644`, which is why the scripts re-apply the mode on every run.
+  a directory whose ACL is SYSTEM + Administrators only. The scripts set the
+  mode on every run.
 - **Logs never contain secrets.** The scripts log "pin: set" / "llm key: set".
 - **Known limitation:** `edamame_posture` accepts the PIN only as a command
   line argument, so while the service runs the PIN is visible in the process
@@ -138,17 +142,19 @@ Downloads are checked against the release's signed `SHA256SUMS`; see
 - [docs/configuration-reference.md](docs/configuration-reference.md): posture flags, configuration keys, environment variables, where each script writes what
 - [docs/app-configuration.md](docs/app-configuration.md): the desktop app's managed settings (EDAMAME >= 2.0.2): keys, secrets file, precedence and locks
 - [docs/security.md](docs/security.md): secret handling per MDM, file permissions, verification
-- MDM guides: [generic](docs/mdm/generic.md), [Microsoft Intune](docs/mdm/intune.md), [Jamf Pro](docs/mdm/jamf.md), [Kandji](docs/mdm/kandji.md), [Mosyle](docs/mdm/mosyle.md), [Workspace ONE](docs/mdm/workspace-one.md), [ConfigMgr (SCCM)](docs/mdm/configmgr.md), [Linux fleets: Ansible, Puppet, Chef, Salt](docs/linux-fleet.md)
+- MDM guides: [generic](docs/mdm/generic.md), [Microsoft Intune](docs/mdm/intune.md), [Jamf Pro](docs/mdm/jamf.md), [Kandji](docs/mdm/kandji.md), [Mosyle](docs/mdm/mosyle.md), [Workspace ONE](docs/mdm/workspace-one.md), [NinjaOne](docs/mdm/ninjaone.md), [ConfigMgr (SCCM)](docs/mdm/configmgr.md), [Linux fleets: Ansible, Puppet, Chef, Salt](docs/linux-fleet.md)
 
 ## Validation
 
 `tools/lint.sh` runs `sh -n` / `bash -n`, ShellCheck, the unit tests in
 `tests/` (configuration rendering and merge, parameter validation, the
-embedded macOS launcher against a stub binary, and optionally the real Linux
-service wrapper), a PowerShell parse check (including the embedded launcher)
-and PSScriptAnalyzer when `pwsh` is available, `plutil` / `xmllint` on the
-profiles, and `ansible-playbook --syntax-check`, `ansible-lint` and
-`yamllint` when installed. Missing tools are reported as `SKIP`.
+embedded macOS launcher against a stub binary, the NinjaOne scripts against
+stub custom fields, and optionally the real Linux service wrapper), a
+PowerShell parse check (including the embedded launcher) and PSScriptAnalyzer
+when `pwsh` is available, `plutil` / `xmllint` on the profiles, a comparison
+of the app's policy keys between the guide and the templates, and
+`ansible-playbook --syntax-check`, `ansible-lint` and `yamllint` when
+installed. Missing tools are reported as `SKIP`.
 
 ## License
 

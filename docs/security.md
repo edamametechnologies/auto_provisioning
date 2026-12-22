@@ -10,7 +10,8 @@ organization). Treat both like passwords:
 - Never commit them. The embedded-settings blocks in the scripts are for a
   private copy uploaded to the MDM only.
 - Prefer, in this order: a secret store feeding the script's environment
-  (Ansible Vault, CI secrets, Workspace ONE / other script variables), a
+  (Ansible Vault, CI secrets, NinjaOne Secure custom fields, Workspace ONE /
+  other script variables), a
   root-only file passed as `EDAMAME_PIN_FILE` / `EDAMAME_LLM_API_KEY_FILE`
   (delete it afterwards), MDM script parameters restricted to a small admin
   group, and last the script body stored in the MDM.
@@ -26,6 +27,8 @@ What each MDM exposes:
 | Jamf Pro script parameters `$4`-`$11` | Jamf admins with policy read rights; passed on the script's command line, so visible to local `ps` while the script runs |
 | ConfigMgr program / deployment type command line | Console users; logged in `AppEnforce.log` on the client |
 | Workspace ONE script variables | Console admins; passed as environment variables |
+| NinjaOne Secure custom fields | Technicians the field's permissions name, and any script run on the device from the Automation Library (so whoever may add or edit automations). [scripts/ninjaone](../scripts/ninjaone) passes them on in the environment only |
+| NinjaOne script parameters and script variables | Technicians who can open the device's activities, where the values are listed: do not use them for a secret |
 | Ansible Vault | Holders of the vault password; tasks writing secrets use `no_log` |
 
 ## Files and permissions
@@ -34,12 +37,55 @@ What each MDM exposes:
 |---|---|
 | `/etc/edamame_posture.conf` (Linux) | `root:root 0600` |
 | `/Library/Application Support/EDAMAME/Provisioning/edamame_posture.conf` (macOS) | `root:wheel 0600` |
-| `%ProgramData%\EDAMAME\Provisioning\` (Windows) | ACL: SYSTEM and BUILTIN\Administrators only, inheritance disabled |
+| `%ProgramData%\EDAMAME\` and its folder `Provisioning\` (Windows) | ACL: SYSTEM and BUILTIN\Administrators only, inheritance disabled |
+| `/Library/Application Support/EDAMAME/Managed/secrets.json` (app, macOS) | `root:wheel 0600` |
+| `%ProgramData%\EDAMAME\Managed\` (app, Windows) | ACL: SYSTEM and BUILTIN\Administrators only, inheritance disabled |
 
-The posture conf holds the PIN and the LLM key. Older `edamame-posture`
-packages shipped it world-readable, which exposes both to every local
-account. The scripts re-apply `0600` (or the ACL) on every run, including
-when the content is unchanged; check the mode on hosts configured by hand.
+The posture conf holds the PIN and the LLM key. The scripts set `0600` (or the
+ACL) on every run, including when the content is unchanged; check the mode on
+hosts configured by hand.
+
+Windows: `%ProgramData%\EDAMAME`, its folders `Provisioning` and `Managed` and
+the files the scripts keep there belong to Administrators, and only SYSTEM and
+Administrators have access. A script brings folders and files that exist to
+this state when SYSTEM, Administrators or an administrator of the device owns
+them. An update does so whoever the owner is: the Posture script on a device
+where it has set up Posture before, the NinjaOne script for the app on a device
+that has the app's Helper. On a device that has only the app, installing
+Posture is a first installation. When a script changes an owner, the output has
+a line with the earlier one. Other files in these folders are not looked at and
+not changed.
+
+**Exit code 10**: nothing was installed, because one of these folders or files
+
+- is a link (symbolic link, junction or hard link);
+- is a file where a folder has to be;
+- belongs, in a first installation, to an account that is not an administrator
+  (a member of Administrators through a group, such as Domain Admins, counts
+  as such an account);
+- cannot be given this access, for example because another program has it open
+  or changes it at that moment. Run the script again first.
+
+The output names the path and the reason, and for a file or folder of another
+account the owner. If an administrator of your organization created it, give it
+to Administrators in an elevated prompt, then run the script again:
+
+```
+icacls "<path>" /setowner "*S-1-5-32-544" /T
+```
+
+Otherwise check what it holds and delete it. This also deletes the settings in
+it: with `posture.json` go the Hub account and the LLM key, so run the script
+again with both.
+
+An uninstall in that state removes the service and the program, or the app,
+leaves the folder as it is and ends with exit code 10 (Posture, and the
+NinjaOne script for the app when it cannot delete `secrets.json`).
+
+A log never stops an installation: when the folder `Logs` cannot be used, the
+output says why and the script goes on without a log file. The app's installer
+uses these folders only for its log, so it never ends with exit code 10; the
+NinjaOne script for the app can, because it writes `secrets.json`.
 
 ## Process arguments
 
