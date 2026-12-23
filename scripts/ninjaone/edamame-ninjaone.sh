@@ -59,11 +59,11 @@ umask 077
 # The installers this script runs. When they change: publish the new commit,
 # then update the commit and the hashes together (tests/ninjaone_test.sh
 # checks them).
-INSTALLER_COMMIT=5a826f821d4a5ea6445d0f3483c47b27942398eb
+INSTALLER_COMMIT=3d0a18f14420258d75a63e6ce10478e13a366afb
 INSTALLER_BASE="https://raw.githubusercontent.com/edamametechnologies/auto_provisioning/${INSTALLER_COMMIT}"
-SHA256_LINUX_POSTURE=c6cd17e8ade4a9db9808d86733e1367fb3a3fad5a462e70f3b5e689ed945d781
-SHA256_MACOS_POSTURE=f4590658025619c2bd4579f6d6a11b04ac60f72acca9add6be195f018a1a1fca
-SHA256_MACOS_APP=4b1839ce0ec1f43799b7838fc8228a295289ebe6f95f98b937ab708bf8cea4dd
+SHA256_LINUX_POSTURE=ecaa9329886b071d91662daf49ddd2eefd81d18c24bfb83fbe8e66c810880100
+SHA256_MACOS_POSTURE=7bcb62c7840d2f1c9e4a5788d540676c1c56dbe4ebf81dbb07a67c7dda95cf1b
+SHA256_MACOS_APP=9f3cba504f165fdbbb7df238ca561e8b46126194f53b868c7a7d7d9ac5ac392f
 
 SECRETS_DIR="/Library/Application Support/EDAMAME/Managed"
 OS="$(uname -s)"

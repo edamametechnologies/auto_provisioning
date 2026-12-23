@@ -73,16 +73,16 @@ $ProgressPreference = 'SilentlyContinue'
 # The installers this script runs. When they change: publish the new commit,
 # then update the commit and the hashes together (tests/ninjaone_test.sh
 # checks them).
-$InstallerCommit = '5a826f821d4a5ea6445d0f3483c47b27942398eb'
+$InstallerCommit = '3d0a18f14420258d75a63e6ce10478e13a366afb'
 $InstallerBase   = "https://raw.githubusercontent.com/edamametechnologies/auto_provisioning/$InstallerCommit"
 $Installers      = @{
     posture = @{
         Path   = 'scripts/windows/Install-EdamamePosture.ps1'
-        Sha256 = 'd0fcabfa9f19099c5205386b64192fdf364bcfcf69d6314584461f40fd45b3c8'
+        Sha256 = '62a7afb23d3c2223c04f344cdc1198ea47643e6d6fe9319c80f54ace404c4dd3'
     }
     app     = @{
         Path   = 'scripts/windows/Install-EdamameApp.ps1'
-        Sha256 = '496279b8351978e464e0cc6e185f28071ea76f50e606606645d58ca100cee540'
+        Sha256 = '1580211818420fdceb6571995b6081c2f40dd679a0c360326939596f779ed6cb'
     }
 }
 # What NinjaOne answers for a field it does not find.
