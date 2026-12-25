@@ -86,7 +86,7 @@
             <key>HideAISettings</key>
             <false/>
 
-            <!-- stable or beta; EDAMAME >= 2.3.6 (earlier versions ignore it).
+            <!-- stable or beta; EDAMAME >= 2.4.0 (earlier versions ignore it).
                  While set, the user cannot change it. -->
             <key>UpdateChannel</key>
             <string>stable</string>

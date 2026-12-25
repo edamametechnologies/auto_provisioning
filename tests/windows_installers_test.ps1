@@ -221,14 +221,14 @@ try {
     # An error is a failure of the group it is in; the other groups still run.
     trap { Test-Case "line $($_.InvocationInfo.ScriptLineNumber) ends without an error" $false $_.Exception.Message; continue }
     $sum = @{}
-    foreach ($u in 'edamame_posture_cli/releases/download/v2.3.6/edamame_posture-2.3.6-x86_64-pc-windows-msvc.exe', 'edamame_security/releases/download/v2.3.6/edamame-windows-2.3.6-setup.exe') {
+    foreach ($u in 'edamame_posture_cli/releases/download/v2.4.0/edamame_posture-2.4.0-x86_64-pc-windows-msvc.exe', 'edamame_security/releases/download/v2.4.0/edamame-windows-2.4.0-setup.exe') {
         $f = Join-Path $Work 'sum'
         Set-Content -LiteralPath $f -Value "https://github.com/edamametechnologies/$u True" -NoNewline
         $sum[$u.Split('/')[0]] = (Get-FileHash -LiteralPath $f -Algorithm SHA256).Hash
     }
-    $hub = @{ User = 'fleet@example.com'; Pin = $Pin; LlmProvider = 'portal'; LlmApiKey = $Key; Version = '2.3.6'; Sha256 = $sum['edamame_posture_cli'] }
-    $same = @{ Version = '2.3.6'; Sha256 = $sum['edamame_posture_cli'] }
-    $setup = @{ Version = '2.3.6'; Sha256 = $sum['edamame_security'] }
+    $hub = @{ User = 'fleet@example.com'; Pin = $Pin; LlmProvider = 'portal'; LlmApiKey = $Key; Version = '2.4.0'; Sha256 = $sum['edamame_posture_cli'] }
+    $same = @{ Version = '2.4.0'; Sha256 = $sum['edamame_posture_cli'] }
+    $setup = @{ Version = '2.4.0'; Sha256 = $sum['edamame_security'] }
     $Bundle = Join-Path $Work 'bundle.exe'
     Set-Content -LiteralPath $Bundle -Value 'x'
     $chain = "acl $Base|acl $Prov|acl $Logs"
@@ -252,7 +252,7 @@ try {
         Test-Case "${name}: nothing to report about the folders" ($Output -notmatch 'WARNING|belong')
         Test-NoSecret $name
     }
-    Test-Case 'app: the installer writes its log in the folder' ($Events -contains "start edamame-windows-2.3.6-setup.exe /quiet /norestart /log `"$(Join-Path $Logs 'edamame-bundle-2.3.6.log')`"") ($Events -join '|')
+    Test-Case 'app: the installer writes its log in the folder' ($Events -contains "start edamame-windows-2.4.0-setup.exe /quiet /norestart /log `"$(Join-Path $Logs 'edamame-bundle-2.4.0.log')`"") ($Events -join '|')
     Invoke-Case $App $setup @{} 3010
     Test-Case 'app: restart required -> 3010' ($Code -eq 3010) $Output
     Clear-Device
@@ -621,7 +621,7 @@ try {
         }
         # A log file that is a link, or another account's, is started again.
         foreach ($why in $User, 'SymbolicLink', 'HardLink') {
-            $files = @($Log) + $(if ($name -eq 'app') { (Join-Path $Logs 'edamame-bundle-2.3.6.log'), (Join-Path $Logs 'edamame-bundle-2.3.6_000_Helper.log') } else { Join-Path $Logs 'launcher.log' })
+            $files = @($Log) + $(if ($name -eq 'app') { (Join-Path $Logs 'edamame-bundle-2.4.0.log'), (Join-Path $Logs 'edamame-bundle-2.4.0_000_Helper.log') } else { Join-Path $Logs 'launcher.log' })
             foreach ($f in $files) {
                 Clear-Device
                 New-Item -ItemType Directory -Path $Logs | Out-Null

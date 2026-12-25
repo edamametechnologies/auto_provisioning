@@ -27,5 +27,5 @@ Windows Registry Editor Version 5.00
 "LanAutoScan"=dword:00000001
 "LockMonitoring"=dword:00000000
 "HideAISettings"=dword:00000000
-; stable or beta; EDAMAME >= 2.3.6 (earlier versions ignore it). While set, the user cannot change it.
+; stable or beta; EDAMAME >= 2.4.0 (earlier versions ignore it). While set, the user cannot change it.
 "UpdateChannel"="stable"

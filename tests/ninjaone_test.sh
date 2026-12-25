@@ -96,7 +96,7 @@ for os in Linux Darwin; do
     field edamamellmmodel some-model
     field edamamellmbaseurl https://llm.example.com/v1
     field edamameagenticmode auto
-    field edamameversion 2.3.6
+    field edamameversion 2.4.0
     run "$os"
     expect_rc 0 "$os posture"
     expect_env EDAMAME_ACTION install "$os posture: action"
@@ -108,18 +108,18 @@ for os in Linux Darwin; do
     expect_env EDAMAME_LLM_MODEL some-model "$os posture: model"
     expect_env EDAMAME_LLM_BASE_URL https://llm.example.com/v1 "$os posture: base url"
     expect_env EDAMAME_AGENTIC_MODE auto "$os posture: mode"
-    expect_env EDAMAME_VERSION 2.3.6 "$os posture: version"
+    expect_env EDAMAME_VERSION 2.4.0 "$os posture: version"
     no_secret_in_output "$os posture"
     if [ -e "$WORK/managed" ]; then fail "$os posture: wrote the app's secrets file"; else pass "$os posture: no app secrets file"; fi
 done
 
 # 2. Fields without a value, or that do not exist, are not passed.
 reset
-field edamameversion 2.3.6
+field edamameversion 2.4.0
 : >"$WORK/fields/edamameuser"
 run Linux posture install
 expect_rc 0 "missing fields"
-if [ "$(cat "$WORK/installer.env")" = "$(printf 'EDAMAME_ACTION=install\nEDAMAME_VERSION=2.3.6')" ]; then pass "missing fields: nothing else is passed"; else fail "missing fields: $(cat "$WORK/installer.env")"; fi
+if [ "$(cat "$WORK/installer.env")" = "$(printf 'EDAMAME_ACTION=install\nEDAMAME_VERSION=2.4.0')" ]; then pass "missing fields: nothing else is passed"; else fail "missing fields: $(cat "$WORK/installer.env")"; fi
 if grep -q 'edamamellmkey: not set' "$WORK/out"; then pass "missing fields: reported"; else fail "missing fields: not reported"; fi
 for how in 1 stderr; do
     if [ "$how" = stderr ]; then : >"$WORK/missing_on_stderr"; else echo "$how" >"$WORK/missing_rc"; fi
@@ -232,7 +232,7 @@ if [ -x /usr/bin/osascript ]; then
     field edamamepin "$PIN"
     field edamamellmkey "$KEY"
     field edamameuser alice@example.com
-    field edamameversion 2.3.6
+    field edamameversion 2.4.0
     run Darwin app
     expect_rc 0 "macOS app"
     BOTH="{\"hub_pin\":\"$PIN\",\"llm_api_key\":\"$KEY\"}"
@@ -240,7 +240,7 @@ if [ -x /usr/bin/osascript ]; then
     # shellcheck disable=SC2012
     case "$(ls -l "$SECRETS")" in -rw-------*) pass "macOS app: secrets file is 0600" ;; *) fail "macOS app: secrets file mode" ;; esac
     only_secrets_file "macOS app"
-    if [ "$(cat "$WORK/installer.env")" = "$(printf 'EDAMAME_ACTION=install\nEDAMAME_VERSION=2.3.6')" ]; then pass "macOS app: only the version is passed"; else fail "macOS app: $(sed 's/=.*//' "$WORK/installer.env")"; fi
+    if [ "$(cat "$WORK/installer.env")" = "$(printf 'EDAMAME_ACTION=install\nEDAMAME_VERSION=2.4.0')" ]; then pass "macOS app: only the version is passed"; else fail "macOS app: $(sed 's/=.*//' "$WORK/installer.env")"; fi
     no_secret_in_output "macOS app"
 
     # A field without a value keeps the secret that is on the device.

@@ -54,7 +54,7 @@ Templates: [profiles/macos/edamame-managed-settings.mobileconfig](../profiles/ma
 | `LanAutoScan` | bool | Turns automatic LAN scanning on / off (2.0.5). It scans only the networks with LAN consent: the user's, or `NetworkMonitoringConsent` |
 | `LockMonitoring` | bool | The user cannot change capture / file monitoring / LAN auto-scan away from the policy; turning protection off leaves them running |
 | `HideAISettings` | bool | Hides the model connection section of Config > AI |
-| `UpdateChannel` | `stable` / `beta` | The versions the app offers the device: released versions only, or beta versions too. Needs EDAMAME Security 2.3.6 or later; an earlier version ignores the key. While it is set, the user cannot change it (there is no separate lock key); any other value keeps the device on `stable` and is reported. It applies to the app installed from the EDAMAME download (PKG, bundle), not to a store build |
+| `UpdateChannel` | `stable` / `beta` | The versions the app offers the device: released versions only, or beta versions too. Needs EDAMAME Security 2.4.0 or later; an earlier version ignores the key. While it is set, the user cannot change it (there is no separate lock key); any other value keeps the device on `stable` and is reported. It applies to the app installed from the EDAMAME download (PKG, bundle), not to a store build |
 
 Booleans: plist `<true/>` / `<false/>`, registry `REG_DWORD` 0 / 1, or the
 strings `true` / `false` / `1` / `0`. A lock without the value it locks is

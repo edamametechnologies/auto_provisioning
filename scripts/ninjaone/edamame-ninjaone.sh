@@ -21,7 +21,7 @@
 #   edamamellmmodel     model name
 #   edamamellmbaseurl   Ollama URL or API base URL
 #   edamameagenticmode  analyze | auto | disabled
-#   edamameversion      latest or an exact version, e.g. 2.3.6 (must exist)
+#   edamameversion      latest or an exact version, e.g. 2.4.0 (must exist)
 #
 # Posture (and the app on Linux): every field is passed to the installer.
 # App on macOS: the PIN and the key go to the secrets file the app's managed

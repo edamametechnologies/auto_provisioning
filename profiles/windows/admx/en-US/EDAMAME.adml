@@ -7,7 +7,7 @@
     <stringTable>
       <string id="SUPPORTED_EDAMAME_2_0_2">EDAMAME Security 2.0.2 or later</string>
       <string id="SUPPORTED_EDAMAME_2_0_5">EDAMAME Security 2.0.5 or later</string>
-      <string id="SUPPORTED_EDAMAME_2_3_6">EDAMAME Security 2.3.6 or later</string>
+      <string id="SUPPORTED_EDAMAME_2_4_0">EDAMAME Security 2.4.0 or later</string>
       <string id="EDAMAME">EDAMAME</string>
       <string id="EDAMAMESecurity">EDAMAME Security</string>
       <string id="OrganizationName">Organization name</string>

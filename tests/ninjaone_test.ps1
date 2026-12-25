@@ -127,7 +127,7 @@ try {
     $all = @{
         edamameuser = 'fleet@example.com'; edamamepin = $Pin; edamamedeviceid = 'web-01'; edamamellmprovider = 'portal'
         edamamellmkey = $Key; edamamellmmodel = 'some-model'; edamamellmbaseurl = 'https://llm.example.com/v1'
-        edamameagenticmode = 'auto'; edamameversion = '2.3.6'
+        edamameagenticmode = 'auto'; edamameversion = '2.4.0'
     }
     $names = @{
         EDAMAME_USER = 'edamameuser'; EDAMAME_PIN = 'edamamepin'; EDAMAME_DEVICE_ID = 'edamamedeviceid'
@@ -146,7 +146,7 @@ try {
     Test-Case 'posture: the installer is downloaded into a restricted folder' $FetchedIntoRestricted
     Test-NoSecret 'posture'
 
-    Invoke-Case @{ edamameversion = '2.3.6'; edamameuser = $null; edamamellmmodel = '' }
+    Invoke-Case @{ edamameversion = '2.4.0'; edamameuser = $null; edamamellmmodel = '' }
     Test-Case 'missing fields -> 0' ($Code -eq 0) $Output
     Test-Case 'missing fields: nothing else is passed' ((@($Received.Keys | Sort-Object) -join ',') -eq 'EDAMAME_ACTION,EDAMAME_VERSION') (@($Received.Keys) -join ',')
     Test-Case 'missing fields: reported' ($Output -match 'edamamellmkey: not set')

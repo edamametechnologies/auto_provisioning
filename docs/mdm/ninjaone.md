@@ -46,7 +46,7 @@ not to a terminal on the device.
 | `edamamellmbaseurl` | Text | Ollama URL or API base URL |
 | `edamameagenticmode` | Text | `analyze`, `auto` or `disabled` |
 | `edamamedeviceid` | Text | optional device id suffix (CI runners) |
-| `edamameversion` | Text | `latest`, or an exact version such as `2.3.6`. Linux: the package repository holds the current release only; a device that has an earlier exact version keeps it |
+| `edamameversion` | Text | `latest`, or an exact version such as `2.4.0`. Linux: the package repository holds the current release only; a device that has an earlier exact version keeps it |
 
 Create `edamameversion` and the ones you use. The script stops when it does
 not find `edamameversion` (exit code 9): a field that was renamed, or that
@@ -218,7 +218,7 @@ has one, allow 10 minutes: the script downloads and installs a package.
        ProtectionEnabled = 1
        AssistantLevel    = 'review'
        LockProtection    = 1
-       UpdateChannel     = 'stable'   # EDAMAME Security 2.3.6 or later
+       UpdateChannel     = 'stable'   # EDAMAME Security 2.4.0 or later
    }
    if (-not (Test-Path -Path $key)) { New-Item -Path $key -Force | Out-Null }
    foreach ($name in $values.Keys) {

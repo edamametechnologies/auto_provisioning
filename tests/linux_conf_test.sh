@@ -152,7 +152,7 @@ case "\$2" in *Version*) cat "\$f"; echo ;; *) sed 's/|.*//' "\$f" ;; esac
 EOF
 cat >"$WORK/bin/apt-cache" <<EOF
 #!/bin/sh
-echo " \$2 | 2.3.6-1 | https://repo.example stable/main amd64 Packages"
+echo " \$2 | 2.4.0-1 | https://repo.example stable/main amd64 Packages"
 EOF
 printf '#!/bin/sh\nexit 0\n' >"$WORK/bin/systemctl"
 chmod +x "$WORK"/bin/*
@@ -219,7 +219,7 @@ resolves() { # resolves <version> <what is printed> <code>
     if [ "$CODE" -eq "$3" ] && [ "$(cat "$WORK/out")" = "$2" ]; then pass "version $1 -> ${2:-code $3}"; else fail "version $1: code $CODE, $(cat "$WORK/out") $(cat "$WORK/stderr")"; fi
 }
 resolves latest edamame-posture 0
-resolves 2.3.6 edamame-posture=2.3.6-1 0
+resolves 2.4.0 edamame-posture=2.4.0-1 0
 resolves 2.3.5 edamame-posture=2.3.5-1 0
 printf 'deinstall ok config-files|2.3.5-1' >"$WORK/d/dpkg-edamame-posture"
 resolves 2.3.5 "" 4
