@@ -19,6 +19,10 @@ Windows Registry Editor Version 5.00
 "LockLLM"=dword:00000001
 "ProtectionEnabled"=dword:00000001
 "AssistantLevel"="review"
+; off, warn or enforce; EDAMAME >= 2.4.1 (earlier versions ignore them). enforce stops AI agents
+; on the device: read docs/app-configuration.md before turning it on.
+"AgentKillSwitchPolicy"="off"
+"AgentKillSwitchAttacks"="off"
 "LockProtection"=dword:00000001
 "NetworkMonitoringConsent"=dword:00000001
 "ShareAIFailureDetails"=dword:00000001

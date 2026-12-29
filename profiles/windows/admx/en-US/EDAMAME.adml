@@ -8,6 +8,7 @@
       <string id="SUPPORTED_EDAMAME_2_0_2">EDAMAME Security 2.0.2 or later</string>
       <string id="SUPPORTED_EDAMAME_2_0_5">EDAMAME Security 2.0.5 or later</string>
       <string id="SUPPORTED_EDAMAME_2_4_0">EDAMAME Security 2.4.0 or later</string>
+      <string id="SUPPORTED_EDAMAME_2_4_1">EDAMAME Security 2.4.1 or later</string>
       <string id="EDAMAME">EDAMAME</string>
       <string id="EDAMAMESecurity">EDAMAME Security</string>
       <string id="OrganizationName">Organization name</string>
@@ -25,7 +26,7 @@
       <string id="ProtectionEnabled">Turn agentic protection on</string>
       <string id="ProtectionEnabled_Help">Turns on the Assistant, attack pattern detection and divergence detection (the app's protection switch).</string>
       <string id="LockProtection">Lock protection</string>
-      <string id="LockProtection_Help">The user cannot change protection or the Assistant level away from the values this policy sets.</string>
+      <string id="LockProtection_Help">The user cannot change protection, the Assistant level or an agent kill switch trigger this policy sets away from the values it sets, nor let an agent the AI policy blocks run again.</string>
       <string id="NetworkMonitoringConsent">Organization consent for network monitoring</string>
       <string id="NetworkMonitoringConsent_Help">The organization consents to LAN scanning on behalf of the user (every network the device joins). The app still shows the user a notice of what the organization turned on.</string>
       <string id="HubEmailSource">Hub account source</string>
@@ -44,6 +45,13 @@
       <string id="AssistantLevel_Help">review: the Assistant proposes, the user confirms. auto: the Assistant applies low-risk remediations.</string>
       <string id="AssistantLevel_review">Review</string>
       <string id="AssistantLevel_auto">Auto</string>
+      <string id="AgentKillSwitchPolicy">Agent kill switch: AI policy</string>
+      <string id="AgentKillSwitchPolicy_Help">What the app does with an AI agent that the organization's AI allow list (set in the Hub) does not permit on the device. Off: nothing. Warn: the user is told what would be stopped; nothing is stopped. Stop: the user is given a notice, then the agent's programs are stopped, and again each time it starts, until the cause is fixed. Needs protection on and the EDAMAME Helper. Stop acts only for agents whose stop EDAMAME has measured on Windows; for another agent it behaves as Warn.</string>
+      <string id="AgentKillSwitchAttacks">Agent kill switch: critical attacks</string>
+      <string id="AgentKillSwitchAttacks_Help">What the app does with an AI agent that shows a confirmed critical attack pattern. Off: nothing. Warn: the user is told what would be stopped; nothing is stopped. Stop: that run of the agent is stopped, at once or, when stopping it closes the application it runs in, after the same notice; the user can start it again. Needs protection on with attack pattern detection and an AI model, and the EDAMAME Helper. Stop acts only for agents whose stop EDAMAME has measured on Windows; for another agent it behaves as Warn.</string>
+      <string id="AgentKillSwitch_off">Off</string>
+      <string id="AgentKillSwitch_warn">Warn</string>
+      <string id="AgentKillSwitch_enforce">Stop (enforce)</string>
       <string id="ShareAIFailureDetails">Share AI failure details with the Hub</string>
       <string id="ShareAIFailureDetails_Help">Enabled: the organization consents to AI failure details being added to score reports. Disabled: they are never shared. Not configured: the user decides. The user cannot change a configured value.</string>
       <string id="CaptureEnabled">Session capture</string>
@@ -90,6 +98,12 @@
       </presentation>
       <presentation id="AssistantLevel">
         <dropdownList refId="AssistantLevel" noSort="true">Assistant level</dropdownList>
+      </presentation>
+      <presentation id="AgentKillSwitchPolicy">
+        <dropdownList refId="AgentKillSwitchPolicy" noSort="true">An agent that breaks the AI policy</dropdownList>
+      </presentation>
+      <presentation id="AgentKillSwitchAttacks">
+        <dropdownList refId="AgentKillSwitchAttacks" noSort="true">An agent showing a confirmed critical attack</dropdownList>
       </presentation>
       <presentation id="UpdateChannel">
         <dropdownList refId="UpdateChannel" noSort="true">Update channel</dropdownList>

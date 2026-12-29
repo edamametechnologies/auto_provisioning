@@ -65,6 +65,13 @@
             <true/>
             <key>AssistantLevel</key>
             <string>review</string>
+            <!-- off, warn or enforce; EDAMAME >= 2.4.1 (earlier versions ignore them).
+                 enforce stops AI agents on the device: read
+                 docs/app-configuration.md before turning it on. -->
+            <key>AgentKillSwitchPolicy</key>
+            <string>off</string>
+            <key>AgentKillSwitchAttacks</key>
+            <string>off</string>
             <key>LockProtection</key>
             <true/>
 

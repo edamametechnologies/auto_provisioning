@@ -11,6 +11,7 @@
       <definition name="SUPPORTED_EDAMAME_2_0_2" displayName="$(string.SUPPORTED_EDAMAME_2_0_2)" />
       <definition name="SUPPORTED_EDAMAME_2_0_5" displayName="$(string.SUPPORTED_EDAMAME_2_0_5)" />
       <definition name="SUPPORTED_EDAMAME_2_4_0" displayName="$(string.SUPPORTED_EDAMAME_2_4_0)" />
+      <definition name="SUPPORTED_EDAMAME_2_4_1" displayName="$(string.SUPPORTED_EDAMAME_2_4_1)" />
     </definitions>
   </supportedOn>
   <categories>
@@ -117,6 +118,52 @@
           <item displayName="$(string.AssistantLevel_auto)">
             <value>
               <string>auto</string>
+            </value>
+          </item>
+        </enum>
+      </elements>
+    </policy>
+    <policy name="AgentKillSwitchPolicy" class="Machine" displayName="$(string.AgentKillSwitchPolicy)" explainText="$(string.AgentKillSwitchPolicy_Help)" presentation="$(presentation.AgentKillSwitchPolicy)" key="SOFTWARE\Policies\EDAMAME\EDAMAME Security">
+      <parentCategory ref="EDAMAMESecurity" />
+      <supportedOn ref="SUPPORTED_EDAMAME_2_4_1" />
+      <elements>
+        <enum id="AgentKillSwitchPolicy" valueName="AgentKillSwitchPolicy">
+          <item displayName="$(string.AgentKillSwitch_off)">
+            <value>
+              <string>off</string>
+            </value>
+          </item>
+          <item displayName="$(string.AgentKillSwitch_warn)">
+            <value>
+              <string>warn</string>
+            </value>
+          </item>
+          <item displayName="$(string.AgentKillSwitch_enforce)">
+            <value>
+              <string>enforce</string>
+            </value>
+          </item>
+        </enum>
+      </elements>
+    </policy>
+    <policy name="AgentKillSwitchAttacks" class="Machine" displayName="$(string.AgentKillSwitchAttacks)" explainText="$(string.AgentKillSwitchAttacks_Help)" presentation="$(presentation.AgentKillSwitchAttacks)" key="SOFTWARE\Policies\EDAMAME\EDAMAME Security">
+      <parentCategory ref="EDAMAMESecurity" />
+      <supportedOn ref="SUPPORTED_EDAMAME_2_4_1" />
+      <elements>
+        <enum id="AgentKillSwitchAttacks" valueName="AgentKillSwitchAttacks">
+          <item displayName="$(string.AgentKillSwitch_off)">
+            <value>
+              <string>off</string>
+            </value>
+          </item>
+          <item displayName="$(string.AgentKillSwitch_warn)">
+            <value>
+              <string>warn</string>
+            </value>
+          </item>
+          <item displayName="$(string.AgentKillSwitch_enforce)">
+            <value>
+              <string>enforce</string>
             </value>
           </item>
         </enum>

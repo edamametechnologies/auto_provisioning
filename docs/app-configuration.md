@@ -46,7 +46,9 @@ Templates: [profiles/macos/edamame-managed-settings.mobileconfig](../profiles/ma
 | `LockLLM` | bool | The user cannot change the values the policy sets (provider, model, base URL, and the key when the secrets file carries one). Notification settings stay the user's |
 | `ProtectionEnabled` | bool | Turns the protection switch on (or off): the Assistant, attack pattern detection and intent divergence detection |
 | `AssistantLevel` | `review` / `auto` | The Assistant's level |
-| `LockProtection` | bool | The user cannot change protection or the Assistant level away from the policy |
+| `AgentKillSwitchPolicy` | `off` / `warn` / `enforce` | The agent kill switch for the AI policy: what the app does with an AI agent that the organization's AI allow list (set in the Hub) does not permit on the device. `off`: nothing. `warn`: the user is told what would be stopped; nothing is stopped. `enforce`: the user is given a notice, then the agent's programs are stopped, and again each time it starts, until the cause is fixed. Needs EDAMAME Security 2.4.1 or later, protection on and the helper; an earlier version ignores the key. Any other value is reported and sets nothing |
+| `AgentKillSwitchAttacks` | `off` / `warn` / `enforce` | The agent kill switch for attacks: what the app does with an AI agent that shows a confirmed critical attack pattern. `off`: nothing. `warn`: the user is told what would be stopped; nothing is stopped. `enforce`: that run of the agent is stopped, at once or, when stopping it closes the application it runs in, after the same notice; the user can start it again. Needs EDAMAME Security 2.4.1 or later, protection on with attack pattern detection and an AI model, and the helper; an earlier version ignores the key. Any other value is reported and sets nothing |
+| `LockProtection` | bool | The user cannot change protection, the Assistant level or an agent kill switch trigger the policy sets away from the policy, nor let an agent the AI policy blocks run again |
 | `NetworkMonitoringConsent` | bool | The organization consents to LAN scanning on the user's behalf, on every network the device joins |
 | `ShareAIFailureDetails` | bool | `true`: AI failure details are added to score reports; `false`: never. The user cannot change a set value |
 | `CaptureEnabled` | bool | Starts / stops network session capture (needs the helper) |
@@ -117,7 +119,10 @@ Copy-Item secrets.json "$env:ProgramData\EDAMAME\Managed\secrets.json"
   organization changes them; a user change in between is kept.
 - **Removed** keys: the last applied value stays, the lock is released.
   `UpdateChannel` is the exception: the user's own choice applies again
-  (stable unless the user asked for beta versions).
+  (stable unless the user asked for beta versions). So are
+  `AgentKillSwitchPolicy` and `AgentKillSwitchAttacks`: a trigger the
+  organization stops setting returns to the mode the user had chosen
+  (`off` unless the user chose another).
 - Problems (invalid key, secrets file refused, Hub refused the PIN) are listed
   in Config > Info and raise one notification.
 
@@ -131,6 +136,22 @@ whether it is locked, with a link to the privacy policy; the user
 acknowledges it. The notice is shown again when the list changes, and stays
 available from the "Managed configuration" card in Config > Info. Locked
 controls are disabled with a "Set by <org>" explanation.
+
+With an agent kill switch trigger on `enforce`, the user is notified before
+an agent is stopped for the AI policy: the notification names the agent and
+the reason, gives the time left to save work, and says so when stopping the
+agent closes the whole application it runs in. The user is notified again
+after each stop. On `warn`, the user is notified of what would have been
+stopped. Stops are listed in Security > History, and Config > AI shows the
+agents concerned and why. An agent is not kept from starting: it is stopped
+shortly after it starts.
+
+`enforce` stops an agent only on a system where EDAMAME has measured the stop
+of that agent on real installs. For another agent or system it behaves as
+`warn` and Config > AI says so. The list of measured agents and systems is
+part of the settings EDAMAME publishes and grows without an update of the
+app; the release notes give it at each release. An agent that runs as root or
+SYSTEM is not stopped.
 
 Analytics and crash-report preferences stay the user's. In France and
 Germany, employee monitoring tools also involve the CSE / works council:
