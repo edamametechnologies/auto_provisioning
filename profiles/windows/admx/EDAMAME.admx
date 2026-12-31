@@ -143,6 +143,11 @@
               <string>enforce</string>
             </value>
           </item>
+          <item displayName="$(string.AgentKillSwitch_quarantine)">
+            <value>
+              <string>quarantine</string>
+            </value>
+          </item>
         </enum>
       </elements>
     </policy>

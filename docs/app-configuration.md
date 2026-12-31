@@ -46,7 +46,7 @@ Templates: [profiles/macos/edamame-managed-settings.mobileconfig](../profiles/ma
 | `LockLLM` | bool | The user cannot change the values the policy sets (provider, model, base URL, and the key when the secrets file carries one). Notification settings stay the user's |
 | `ProtectionEnabled` | bool | Turns the protection switch on (or off): the Assistant, attack pattern detection and intent divergence detection |
 | `AssistantLevel` | `review` / `auto` | The Assistant's level |
-| `AgentKillSwitchPolicy` | `off` / `warn` / `enforce` | The agent kill switch for the AI policy: what the app does with an AI agent that the organization's AI allow list (set in the Hub) does not permit on the device. `off`: nothing. `warn`: the user is told what would be stopped; nothing is stopped. `enforce`: the user is given a notice, then the agent's programs are stopped, and again each time it starts, until the cause is fixed. Needs EDAMAME Security 2.4.1 or later, protection on and the helper; an earlier version ignores the key. Any other value is reported and sets nothing |
+| `AgentKillSwitchPolicy` | `off` / `warn` / `enforce` / `quarantine` | The agent kill switch for the AI policy: what the app does with an AI agent that the organization's AI allow list (set in the Hub) does not permit on the device. `off`: nothing. `warn`: the user is told what would be stopped; nothing is stopped. `enforce`: the user is given a notice, then the agent's programs are stopped, and again each time it starts, until the cause is fixed. `quarantine`: as `enforce`, and the agent's own programs are locked, so that it cannot be started, until the cause is fixed. Needs EDAMAME Security 2.4.1 or later, protection on and the helper; an earlier version ignores the key. `quarantine` needs 2.4.2 or later on every device the profile reaches: 2.4.1 reports the value as an error and sets nothing. Any other value is reported and sets nothing |
 | `AgentKillSwitchAttacks` | `off` / `warn` / `enforce` | The agent kill switch for attacks: what the app does with an AI agent that shows a confirmed critical attack pattern. `off`: nothing. `warn`: the user is told what would be stopped; nothing is stopped. `enforce`: that run of the agent is stopped, at once or, when stopping it closes the application it runs in, after the same notice; the user can start it again. Needs EDAMAME Security 2.4.1 or later, protection on with attack pattern detection and an AI model, and the helper; an earlier version ignores the key. Any other value is reported and sets nothing |
 | `LockProtection` | bool | The user cannot change protection, the Assistant level or an agent kill switch trigger the policy sets away from the policy, nor let an agent the AI policy blocks run again |
 | `NetworkMonitoringConsent` | bool | The organization consents to LAN scanning on the user's behalf, on every network the device joins |
@@ -146,11 +146,29 @@ stopped. Stops are listed in Security > History, and Config > AI shows the
 agents concerned and why. An agent is not kept from starting: it is stopped
 shortly after it starts.
 
+On `quarantine` (the AI policy only) the agent's own programs are also
+locked once the agent is stopped: starting it fails with "permission denied"
+or "access is denied". A runtime other programs share, a shell or a program
+of the system is never locked. The programs are looked at every 30 seconds
+and locked again when they were unlocked by hand or replaced by an update;
+the user is told, and an administrator of the computer can undo it for that
+long only. They get back the permissions they had when the device complies
+with the policy, the agent is allowed again, the trigger is set to another
+value, protection is turned off, or EDAMAME is uninstalled. Config > AI says
+for each agent whether it is in quarantine, and why when it is not in force.
+
+On macOS the lock of an application the user has opened needs Full Disk
+Access for the EDAMAME Helper: deploy the
+[privacy profile](../profiles/macos/edamame-pppc-login-items.mobileconfig)
+with it. Without it macOS refuses the lock, Config > AI says so, and the agent
+is stopped each time it starts, as on `enforce`.
+
 `enforce` stops an agent only on a system where EDAMAME has measured the stop
 of that agent on real installs. For another agent or system it behaves as
 `warn` and Config > AI says so. The list of measured agents and systems is
 part of the settings EDAMAME publishes and grows without an update of the
-app; the release notes give it at each release. An agent that runs as root or
+app; the release notes give it at each release. The quarantine has a list of
+its own: where it was not measured, `quarantine` does what `enforce` does. An agent that runs as root or
 SYSTEM is not stopped.
 
 Analytics and crash-report preferences stay the user's. In France and

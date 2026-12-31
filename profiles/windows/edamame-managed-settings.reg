@@ -19,8 +19,9 @@ Windows Registry Editor Version 5.00
 "LockLLM"=dword:00000001
 "ProtectionEnabled"=dword:00000001
 "AssistantLevel"="review"
-; off, warn or enforce; EDAMAME >= 2.4.1 (earlier versions ignore them). enforce stops AI agents
-; on the device: read docs/app-configuration.md before turning it on.
+; off, warn or enforce; EDAMAME >= 2.4.1 (earlier versions ignore them). AgentKillSwitchPolicy also
+; takes quarantine, on EDAMAME >= 2.4.2 (2.4.1 sets nothing for it). enforce and quarantine stop AI
+; agents on the device: read docs/app-configuration.md before turning them on.
 "AgentKillSwitchPolicy"="off"
 "AgentKillSwitchAttacks"="off"
 "LockProtection"=dword:00000001
